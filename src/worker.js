@@ -1,0 +1,312 @@
+// FitHub: private training + food companion with an AI coach.
+// Runs on Cloudflare Workers with D1 (personal-db) and Workers AI.
+// Users: each person has a secret named PASSWORD_<NAME> in Cloudflare (e.g. PASSWORD_AJAY).
+// The name after PASSWORD_ is their login name; all their data is kept separate.
+
+import { planFor, nextWorkout } from "./plan.js";
+import { coachReply, estimateMeal } from "./ai.js";
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS profile (user TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT)`,
+  `CREATE TABLE IF NOT EXISTS body_log (user TEXT NOT NULL, date TEXT NOT NULL, weight_kg REAL, waist_cm REAL, note TEXT, PRIMARY KEY (user, date))`,
+  `CREATE TABLE IF NOT EXISTS foods (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, name TEXT NOT NULL, serving TEXT,
+     kcal REAL, protein REAL, carbs REAL, fat REAL)`,
+  `CREATE TABLE IF NOT EXISTS meals (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, date TEXT NOT NULL, time TEXT,
+     meal TEXT, name TEXT NOT NULL, kcal REAL, protein REAL, carbs REAL, fat REAL, source TEXT)`,
+  `CREATE INDEX IF NOT EXISTS meals_user_date ON meals(user, date)`,
+  `CREATE TABLE IF NOT EXISTS workouts (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, date TEXT NOT NULL, day TEXT, plan TEXT, note TEXT)`,
+  `CREATE TABLE IF NOT EXISTS sets (id INTEGER PRIMARY KEY AUTOINCREMENT, workout_id INTEGER NOT NULL,
+     exercise TEXT NOT NULL, set_no INTEGER, reps INTEGER, weight_kg REAL)`,
+  `CREATE INDEX IF NOT EXISTS workouts_user ON workouts(user, date)`,
+  `CREATE TABLE IF NOT EXISTS checkins (user TEXT NOT NULL, date TEXT NOT NULL, sleep_h REAL, energy INTEGER, mood INTEGER,
+     stress INTEGER, note TEXT, PRIMARY KEY (user, date))`,
+  `CREATE TABLE IF NOT EXISTS coach (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, ts TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS login_fail (ts INTEGER NOT NULL)`,
+];
+let schemaReady = null;
+const ensureSchema = (env) => (schemaReady ||= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => { schemaReady = null; throw e; }));
+
+// ---------- helpers ----------
+const istNow = () => new Date(Date.now() + 330 * 60000);
+export const istToday = () => istNow().toISOString().slice(0, 10);
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
+const bad = (msg, status = 400) => json({ error: msg }, status);
+const num = (v, min, max) => { const n = Number(v); return v === "" || v == null || !isFinite(n) || n < min || n > max ? null : n; };
+const str = (v, max = 200) => (v == null ? null : String(v).slice(0, max));
+const isDate = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+const all = (env, sql, ...b) => env.DB.prepare(sql).bind(...b).all().then((r) => r.results);
+const first = (env, sql, ...b) => env.DB.prepare(sql).bind(...b).first();
+const run = (env, sql, ...b) => env.DB.prepare(sql).bind(...b).run();
+
+// ---------- login (signed cookie) ----------
+const enc = new TextEncoder();
+async function hmac(secret, msg) {
+  const key = await crypto.subtle.importKey("raw", enc.encode("fithub-session:" + secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msg));
+  return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" }[c]));
+}
+async function sameText(a, b) { // constant-time compare via hashes
+  const [x, y] = await Promise.all([a, b].map((s) => crypto.subtle.digest("SHA-256", enc.encode(s))));
+  const u = new Uint8Array(x), v = new Uint8Array(y); let d = 0; for (let i = 0; i < u.length; i++) d |= u[i] ^ v[i]; return d === 0;
+}
+// users come from secrets named PASSWORD_<NAME>
+export function users(env) {
+  const out = {};
+  for (const k of Object.keys(env)) if (/^PASSWORD_[A-Z0-9_]{1,30}$/.test(k) && typeof env[k] === "string" && env[k]) out[k.slice(9).toLowerCase()] = env[k];
+  return out;
+}
+async function makeSession(user, pw) {
+  const exp = Date.now() + 30 * 86400000;
+  return `${user}.${exp}.${await hmac(pw, user + "." + exp)}`;
+}
+async function sessionUser(request, env) {
+  const m = (request.headers.get("cookie") || "").match(/(?:^|;\s*)fh_session=([^;]+)/);
+  if (!m) return null;
+  const [user, exp, sig] = m[1].split(".");
+  const pw = users(env)[user];
+  if (!pw || !exp || !sig || Number(exp) < Date.now()) return null;
+  return (await sameText(sig, await hmac(pw, user + "." + exp))) ? user : null;
+}
+const cookie = (value, maxAge) => `fh_session=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+
+async function login(request, env) {
+  const all_ = users(env);
+  if (!Object.keys(all_).length) return bad("Add a PASSWORD_<NAME> secret in Cloudflare first.", 503);
+  const hourAgo = Date.now() - 3600000;
+  await run(env, "DELETE FROM login_fail WHERE ts < ?", hourAgo);
+  const { n } = await first(env, "SELECT COUNT(*) AS n FROM login_fail");
+  if (n >= 10) return bad("Too many wrong attempts. Try again in an hour.", 429);
+  const body = await request.json().catch(() => ({}));
+  const user = String(body.user || "").trim().toLowerCase();
+  const pw = all_[user];
+  const ok = await sameText(String(body.password || ""), pw || "\u0000no-user");
+  if (!pw || !ok) {
+    await run(env, "INSERT INTO login_fail (ts) VALUES (?)", Date.now());
+    return bad("Wrong name or password.", 401);
+  }
+  return json({ ok: true, user }, 200, { "set-cookie": cookie(await makeSession(user, pw), 30 * 86400) });
+}
+
+// ---------- targets (estimates) ----------
+export function targets(p) {
+  if (!p || !p.weight_kg || !p.height_cm || !p.age) return null;
+  const bmr = 10 * p.weight_kg + 6.25 * p.height_cm - 5 * p.age + (p.sex === "female" ? -161 : 5);
+  const activity = { low: 1.375, moderate: 1.55, high: 1.725 }[p.activity || "moderate"] || 1.55;
+  const maintain = bmr * activity;
+  const goalAdj = { bulk: 300, recomp: 0, cut: -350, fitness: -150 }[p.goal || "bulk"] ?? 0; // gentle deficit for "lose a little fat"
+  const floor = p.sex === "female" ? 1300 : 1600; // never suggest less than this
+  const kcal = Math.max(floor, Math.round((maintain + goalAdj) / 10) * 10);
+  const protein = Math.round(p.weight_kg * (p.goal === "cut" ? 1.8 : p.goal === "fitness" ? 1.6 : 1.8));
+  const fat = Math.round((kcal * 0.25) / 9);
+  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  return { bmr: Math.round(bmr), maintain: Math.round(maintain), kcal, protein, carbs, fat, water_l: Math.round(p.weight_kg * 0.035 * 10) / 10 };
+}
+async function getProfile(env, user) {
+  const r = await first(env, "SELECT data FROM profile WHERE user = ?", user);
+  return r ? JSON.parse(r.data) : null;
+}
+const effTargets = (p) => { const t = targets(p); return t && p.kcal_override ? { ...t, kcal: p.kcal_override } : t; };
+
+// ---------- summaries used by Today and the coach ----------
+async function daySummary(env, user, date) {
+  const t = await first(env, "SELECT COALESCE(SUM(kcal),0) kcal, COALESCE(SUM(protein),0) protein, COALESCE(SUM(carbs),0) carbs, COALESCE(SUM(fat),0) fat FROM meals WHERE user = ? AND date = ?", user, date);
+  const w = await first(env, "SELECT id, day FROM workouts WHERE user = ? AND date = ? ORDER BY id DESC LIMIT 1", user, date);
+  return { date, ...t, workout: w || null };
+}
+export async function weekContext(env, user) {
+  const today = istToday();
+  const since = new Date(istNow().getTime() - 6 * 86400000).toISOString().slice(0, 10);
+  const [profile, food, workouts, weights, checkin, lastDay] = await Promise.all([
+    getProfile(env, user),
+    all(env, "SELECT date, ROUND(SUM(kcal)) kcal, ROUND(SUM(protein)) protein FROM meals WHERE user = ? AND date >= ? GROUP BY date ORDER BY date", user, since),
+    all(env, `SELECT w.date, w.day, COUNT(s.id) sets FROM workouts w LEFT JOIN sets s ON s.workout_id = w.id
+              WHERE w.user = ? AND w.date >= ? GROUP BY w.id ORDER BY w.date`, user, since),
+    all(env, "SELECT date, weight_kg FROM body_log WHERE user = ? AND weight_kg IS NOT NULL ORDER BY date DESC LIMIT 8", user),
+    first(env, "SELECT * FROM checkins WHERE user = ? ORDER BY date DESC LIMIT 1", user),
+    first(env, "SELECT day FROM workouts WHERE user = ? ORDER BY date DESC, id DESC LIMIT 1", user),
+  ]);
+  const plan = planFor(profile);
+  return { user, today, profile, targets: profile ? effTargets(profile) : null, food, todayFood: await daySummary(env, user, today),
+           workouts, weights, checkin, plan, next: nextWorkout(lastDay && lastDay.day) };
+}
+
+// best set per exercise on its latest date (for progression hints)
+async function lastPerformance(env, user) {
+  const rows = await all(env, `SELECT s.exercise, w.date, MAX(s.weight_kg) weight, MAX(s.reps) reps FROM sets s
+     JOIN workouts w ON w.id = s.workout_id WHERE w.user = ? GROUP BY s.exercise, w.date ORDER BY w.date DESC`, user);
+  const out = {};
+  for (const r of rows) if (!out[r.exercise]) out[r.exercise] = r;
+  return out;
+}
+const idOf = (path) => num(path.split("/").pop(), 1, 1e12);
+
+// ---------- API ----------
+async function api(request, env, path) {
+  const method = request.method;
+  if (path === "/api/login" && method === "POST") return login(request, env);
+  if (path === "/api/logout" && method === "POST") return json({ ok: true }, 200, { "set-cookie": cookie("", 0) });
+  if (path === "/api/session") {
+    const user = await sessionUser(request, env);
+    return json({ user, configured: Object.keys(users(env)).length > 0 });
+  }
+  const user = await sessionUser(request, env);
+  if (!user) return bad("Please log in.", 401);
+  if (method !== "GET" && request.headers.get("sec-fetch-site") && request.headers.get("sec-fetch-site") !== "same-origin") return bad("Blocked.", 403);
+  const body = method === "GET" ? null : await request.json().catch(() => ({}));
+  const q = new URL(request.url).searchParams;
+
+  // profile
+  if (path === "/api/profile") {
+    if (method === "GET") { const p = await getProfile(env, user); return json({ user, profile: p, targets: p ? effTargets(p) : null, plan: planFor(p).name }); }
+    const p = {
+      name: str(body.name, 40), sex: body.sex === "female" ? "female" : "male", age: num(body.age, 14, 90),
+      height_cm: num(body.height_cm, 120, 230), weight_kg: num(body.weight_kg, 30, 250),
+      activity: ["low", "moderate", "high"].includes(body.activity) ? body.activity : "moderate",
+      goal: ["bulk", "recomp", "cut", "fitness"].includes(body.goal) ? body.goal : "bulk",
+      diet: str(body.diet, 60), days_per_week: num(body.days_per_week, 2, 6) || 3,
+      notes: str(body.notes, 500), kcal_override: num(body.kcal_override, 1200, 5000),
+    };
+    await run(env, "INSERT INTO profile (user, data, updated) VALUES (?, ?, ?) ON CONFLICT(user) DO UPDATE SET data = excluded.data, updated = excluded.updated", user, JSON.stringify(p), new Date().toISOString());
+    return json({ user, profile: p, targets: effTargets(p), plan: planFor(p).name });
+  }
+
+  if (path === "/api/today") {
+    const ctx = await weekContext(env, user);
+    const meals = await all(env, "SELECT * FROM meals WHERE user = ? AND date = ? ORDER BY id", user, ctx.today);
+    return json({ ...ctx, meals });
+  }
+
+  // workouts
+  if (path === "/api/plan") {
+    const ctx = await weekContext(env, user);
+    return json({ plan: ctx.plan, last: await lastPerformance(env, user), next: ctx.next });
+  }
+  if (path === "/api/workouts" && method === "GET") {
+    const rows = await all(env, `SELECT w.id, w.date, w.day, w.note, s.exercise, s.set_no, s.reps, s.weight_kg FROM workouts w
+      LEFT JOIN sets s ON s.workout_id = w.id WHERE w.user = ? ORDER BY w.date DESC, w.id DESC, s.id LIMIT 400`, user);
+    const map = new Map();
+    for (const r of rows) {
+      if (!map.has(r.id)) map.set(r.id, { id: r.id, date: r.date, day: r.day, note: r.note, sets: [] });
+      if (r.exercise) map.get(r.id).sets.push({ exercise: r.exercise, set_no: r.set_no, reps: r.reps, weight_kg: r.weight_kg });
+    }
+    return json({ workouts: [...map.values()].slice(0, 30) });
+  }
+  if (path === "/api/workouts" && method === "POST") {
+    const date = isDate(body.date) ? body.date : istToday();
+    const sets = (Array.isArray(body.sets) ? body.sets : []).slice(0, 80)
+      .map((s, i) => ({ exercise: str(s.exercise, 60), set_no: num(s.set_no, 1, 20) || i + 1, reps: num(s.reps, 0, 300), weight_kg: num(s.weight_kg, 0, 500) }))
+      .filter((s) => s.exercise && s.reps != null);
+    if (!sets.length) return bad("Add at least one set with reps.");
+    const plan = planFor(await getProfile(env, user)).key;
+    const w = await first(env, "INSERT INTO workouts (user, date, day, plan, note) VALUES (?, ?, ?, ?, ?) RETURNING id", user, date, str(body.day, 20), plan, str(body.note, 300));
+    await env.DB.batch(sets.map((s) => env.DB.prepare("INSERT INTO sets (workout_id, exercise, set_no, reps, weight_kg) VALUES (?,?,?,?,?)").bind(w.id, s.exercise, s.set_no, s.reps, s.weight_kg)));
+    return json({ ok: true, id: w.id });
+  }
+  if (path.startsWith("/api/workouts/") && method === "DELETE") {
+    const id = idOf(path); if (!id) return bad("Bad id.");
+    const own = await first(env, "SELECT id FROM workouts WHERE id = ? AND user = ?", id, user); if (!own) return bad("Not found.", 404);
+    await env.DB.batch([env.DB.prepare("DELETE FROM sets WHERE workout_id = ?").bind(id), env.DB.prepare("DELETE FROM workouts WHERE id = ? AND user = ?").bind(id, user)]);
+    return json({ ok: true });
+  }
+
+  // food
+  if (path === "/api/food/estimate" && method === "POST") {
+    const text = str(body.text, 400); if (!text) return bad("Describe what you ate.");
+    try { return json(await estimateMeal(env, text)); }
+    catch (e) { return bad("Couldn't estimate right now: " + String(e.message || e).slice(0, 120), 502); }
+  }
+  if (path === "/api/meals" && method === "GET") {
+    const date = isDate(q.get("date")) ? q.get("date") : istToday();
+    return json({ date, meals: await all(env, "SELECT * FROM meals WHERE user = ? AND date = ? ORDER BY id", user, date), total: await daySummary(env, user, date) });
+  }
+  if (path === "/api/meals" && method === "POST") {
+    const date = isDate(body.date) ? body.date : istToday();
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 20)
+      .map((it) => ({ name: str(it.name, 80), kcal: num(it.kcal, 0, 5000), protein: num(it.protein, 0, 400), carbs: num(it.carbs, 0, 800), fat: num(it.fat, 0, 400) }))
+      .filter((it) => it.name && it.kcal != null);
+    if (!items.length) return bad("Nothing to save.");
+    const time = istNow().toISOString().slice(11, 16), meal = str(body.meal, 20), source = str(body.source, 10) || "manual";
+    await env.DB.batch(items.map((it) => env.DB.prepare("INSERT INTO meals (user,date,time,meal,name,kcal,protein,carbs,fat,source) VALUES (?,?,?,?,?,?,?,?,?,?)")
+      .bind(user, date, time, meal, it.name, it.kcal, it.protein, it.carbs, it.fat, source)));
+    if (body.saveAsFood) {
+      const s = items.reduce((a, b) => ({ kcal: a.kcal + b.kcal, protein: a.protein + (b.protein || 0), carbs: a.carbs + (b.carbs || 0), fat: a.fat + (b.fat || 0) }), { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+      await run(env, "INSERT INTO foods (user, name, serving, kcal, protein, carbs, fat) VALUES (?,?,?,?,?,?,?)", user, str(body.saveAsFood, 60), "1 serving", s.kcal, s.protein, s.carbs, s.fat);
+    }
+    return json({ ok: true });
+  }
+  if (path.startsWith("/api/meals/") && method === "DELETE") {
+    const id = idOf(path); if (!id) return bad("Bad id.");
+    await run(env, "DELETE FROM meals WHERE id = ? AND user = ?", id, user); return json({ ok: true });
+  }
+  if (path === "/api/foods" && method === "GET") return json({ foods: await all(env, "SELECT * FROM foods WHERE user = ? ORDER BY name", user) });
+  if (path.startsWith("/api/foods/") && method === "DELETE") {
+    const id = idOf(path); if (!id) return bad("Bad id.");
+    await run(env, "DELETE FROM foods WHERE id = ? AND user = ?", id, user); return json({ ok: true });
+  }
+
+  // body
+  if (path === "/api/body" && method === "GET") {
+    const p = await getProfile(env, user);
+    return json({
+      goal: p && p.goal, targets: p ? effTargets(p) : null,
+      body: await all(env, "SELECT * FROM body_log WHERE user = ? ORDER BY date DESC LIMIT 120", user),
+      calories: await all(env, "SELECT date, ROUND(SUM(kcal)) kcal, ROUND(SUM(protein)) protein FROM meals WHERE user = ? GROUP BY date ORDER BY date DESC LIMIT 30", user),
+    });
+  }
+  if (path === "/api/body" && method === "POST") {
+    const date = isDate(body.date) ? body.date : istToday();
+    await run(env, `INSERT INTO body_log (user, date, weight_kg, waist_cm, note) VALUES (?,?,?,?,?) ON CONFLICT(user, date) DO UPDATE SET
+      weight_kg = COALESCE(excluded.weight_kg, body_log.weight_kg), waist_cm = COALESCE(excluded.waist_cm, body_log.waist_cm), note = COALESCE(excluded.note, body_log.note)`,
+      user, date, num(body.weight_kg, 30, 250), num(body.waist_cm, 40, 200), str(body.note, 200));
+    return json({ ok: true });
+  }
+
+  // mind check-in
+  if (path === "/api/checkin" && method === "POST") {
+    const date = isDate(body.date) ? body.date : istToday();
+    await run(env, `INSERT INTO checkins (user, date, sleep_h, energy, mood, stress, note) VALUES (?,?,?,?,?,?,?) ON CONFLICT(user, date) DO UPDATE SET
+      sleep_h=excluded.sleep_h, energy=excluded.energy, mood=excluded.mood, stress=excluded.stress, note=excluded.note`,
+      user, date, num(body.sleep_h, 0, 16), num(body.energy, 1, 5), num(body.mood, 1, 5), num(body.stress, 1, 5), str(body.note, 300));
+    return json({ ok: true });
+  }
+
+  // coach
+  if (path === "/api/coach" && method === "GET") return json({ messages: (await all(env, "SELECT role, content, ts FROM coach WHERE user = ? ORDER BY id DESC LIMIT 40", user)).reverse() });
+  if (path === "/api/coach" && method === "POST") {
+    const text = str(body.message, 1500); if (!text) return bad("Type a message.");
+    const history = (await all(env, "SELECT role, content FROM coach WHERE user = ? ORDER BY id DESC LIMIT 10", user)).reverse();
+    const ctx = await weekContext(env, user);
+    ctx.last = await lastPerformance(env, user);
+    let reply;
+    try { reply = await coachReply(env, ctx, history, text, body.mode); }
+    catch (e) { return bad("The coach couldn't answer right now: " + String(e.message || e).slice(0, 120), 502); }
+    const ts = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO coach (user, ts, role, content) VALUES (?, ?, 'user', ?)").bind(user, ts, text),
+      env.DB.prepare("INSERT INTO coach (user, ts, role, content) VALUES (?, ?, 'assistant', ?)").bind(user, ts, reply),
+    ]);
+    return json({ reply });
+  }
+  if (path === "/api/coach" && method === "DELETE") { await run(env, "DELETE FROM coach WHERE user = ?", user); return json({ ok: true }); }
+
+  // backup of this person's data
+  if (path === "/api/export") {
+    const out = { user, exported: new Date().toISOString() };
+    for (const tbl of ["profile", "body_log", "foods", "meals", "workouts", "checkins", "coach"]) out[tbl] = await all(env, `SELECT * FROM ${tbl} WHERE user = ?`, user);
+    out.sets = await all(env, "SELECT s.* FROM sets s JOIN workouts w ON w.id = s.workout_id WHERE w.user = ?", user);
+    return json(out, 200, { "content-disposition": `attachment; filename="fithub-${user}-${istToday()}.json"` });
+  }
+  return bad("Not found.", 404);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/")) {
+      try { await ensureSchema(env); return await api(request, env, url.pathname); }
+      catch (e) { console.log("api error", String((e && e.stack) || e)); return bad("Server error.", 500); }
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0d2b31">
+<meta name="robots" content="noindex, nofollow">
+<title>FitHub</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="app">
+  <section id="login" class="screen login" hidden>
+    <h1>FitHub</h1>
+    <p class="muted">Your training, food and mind companion.</p>
+    <form id="loginForm" class="card">
+      <label for="who">Name</label>
+      <input id="who" autocomplete="username" autocapitalize="none" required placeholder="e.g. ajay">
+      <label for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button type="submit">Log in</button>
+      <p class="msg" id="loginMsg"></p>
+    </form>
+  </section>
+
+  <div id="main" hidden>
+    <header class="top">
+      <div><h1 id="title">Today</h1><div class="muted small" id="whoami"></div></div>
+      <button class="icon" id="profileBtn" aria-label="Profile and settings">⚙</button>
+    </header>
+
+    <main>
+      <!-- TODAY -->
+      <section class="screen" data-screen="today">
+        <div id="setupHint" class="card warn" hidden>Set up your profile (⚙ top right) so FitHub can work out your calorie and protein targets.</div>
+        <div class="card">
+          <h2>Today's food</h2>
+          <div class="bar"><div class="bar-label"><span>Calories</span><span id="kcalTxt">–</span></div><div class="track"><div class="fill" id="kcalBar"></div></div></div>
+          <div class="bar"><div class="bar-label"><span>Protein</span><span id="protTxt">–</span></div><div class="track"><div class="fill alt" id="protBar"></div></div></div>
+          <p class="muted small" id="macroTxt"></p>
+          <div class="row"><input id="quickMeal" placeholder="What did you eat? e.g. 2 dosa, sambar, 1 egg omelette"><button id="quickMealBtn">Add</button></div>
+          <div id="quickEstimate"></div>
+        </div>
+        <div class="card">
+          <h2>Next workout: <span id="nextDay">–</span></h2>
+          <p class="muted small" id="nextList"></p>
+          <button class="secondary" data-go="workout">Start workout</button>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <h2>Weight</h2>
+            <div class="row"><input id="quickWeight" type="number" step="0.1" inputmode="decimal" placeholder="kg"><button id="quickWeightBtn">Save</button></div>
+            <p class="muted small" id="weightTxt"></p>
+          </div>
+          <div class="card">
+            <h2>Mind check-in</h2>
+            <div class="checkin">
+              <label>Sleep (h)<input id="ciSleep" type="number" step="0.5" min="0" max="16" inputmode="decimal"></label>
+              <label>Energy<select id="ciEnergy"></select></label>
+              <label>Mood<select id="ciMood"></select></label>
+              <label>Stress<select id="ciStress"></select></label>
+            </div>
+            <input id="ciNote" placeholder="Anything on your mind? (optional)">
+            <button id="ciBtn" class="secondary">Save check-in</button>
+            <p class="msg" id="ciMsg"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKOUT -->
+      <section class="screen" data-screen="workout" hidden>
+        <div class="card">
+          <div class="row between"><h2 id="planName">Plan</h2><div class="seg"><button data-day="A">Day A</button><button data-day="B">Day B</button></div></div>
+          <p class="muted small" id="planInfo"></p>
+          <div id="exList"></div>
+          <input id="woNote" placeholder="Notes (how it felt, anything to remember)">
+          <button id="saveWorkout">Save workout</button>
+          <p class="msg" id="woMsg"></p>
+        </div>
+        <div class="card"><h2>History</h2><div id="woHistory" class="muted small">No workouts yet.</div></div>
+      </section>
+
+      <!-- FOOD -->
+      <section class="screen" data-screen="food" hidden>
+        <div class="card">
+          <div class="row between"><h2>Food log</h2><input id="foodDate" type="date" class="date"></div>
+          <div id="mealList" class="list"></div>
+          <p class="total" id="foodTotal"></p>
+        </div>
+        <div class="card">
+          <h2>Add food</h2>
+          <label for="mealType">Meal</label>
+          <select id="mealType"><option>Breakfast</option><option>Lunch</option><option>Snack</option><option>Dinner</option><option>Pre/post workout</option></select>
+          <label for="mealText">Describe it (AI estimates the nutrition)</label>
+          <div class="row"><input id="mealText" placeholder="e.g. chicken biryani 1 plate, raita"><button id="estimateBtn">Estimate</button></div>
+          <div id="estimate"></div>
+          <details><summary>Add manually</summary>
+            <div class="grid-in">
+              <input id="mName" placeholder="Food name"><input id="mKcal" type="number" inputmode="decimal" placeholder="kcal">
+              <input id="mP" type="number" inputmode="decimal" placeholder="protein g"><input id="mC" type="number" inputmode="decimal" placeholder="carbs g"><input id="mF" type="number" inputmode="decimal" placeholder="fat g">
+            </div>
+            <button id="manualAdd" class="secondary">Add</button>
+          </details>
+          <h3>My foods</h3>
+          <div id="savedFoods" class="chips muted small">Save a meal as a favourite to add it with one tap.</div>
+        </div>
+      </section>
+
+      <!-- BODY -->
+      <section class="screen" data-screen="body" hidden>
+        <div class="card">
+          <h2>Log body</h2>
+          <div class="grid-in"><input id="bWeight" type="number" step="0.1" inputmode="decimal" placeholder="Weight kg"><input id="bWaist" type="number" step="0.5" inputmode="decimal" placeholder="Waist cm (optional)"></div>
+          <button id="bSave">Save</button><p class="msg" id="bMsg"></p>
+        </div>
+        <div class="card"><h2>Weight trend</h2><div id="weightChart" class="chart"></div><p class="muted small" id="weightNote"></p></div>
+        <div class="card"><h2>Calories, last 30 days</h2><div id="calChart" class="chart"></div><p class="muted small">Dashed line = your daily target.</p></div>
+      </section>
+
+      <!-- COACH -->
+      <section class="screen" data-screen="coach" hidden>
+        <div class="card coach">
+          <div class="seg modes"><button data-mode="trainer" class="on">Trainer</button><button data-mode="food">Food</button><button data-mode="mind">Mind</button></div>
+          <div id="chat" class="chat"></div>
+          <div class="suggest" id="suggest"></div>
+          <form id="chatForm" class="row"><textarea id="chatIn" rows="2" placeholder="Ask your coach… e.g. What should I lift today?"></textarea><button type="submit">Send</button></form>
+          <p class="muted small">AI coach: helpful guidance, not medical advice. <button class="link" id="clearChat">Clear chat</button></p>
+        </div>
+      </section>
+
+      <!-- PROFILE -->
+      <section class="screen" data-screen="profile" hidden>
+        <form id="profileForm" class="card">
+          <h2>Your profile</h2>
+          <p class="muted small" id="planNameP"></p>
+          <div class="grid-in">
+            <label>Name<input name="name"></label>
+            <label>Sex<select name="sex"><option value="male">Male</option><option value="female">Female</option></select></label>
+            <label>Age<input name="age" type="number" inputmode="numeric"></label>
+            <label>Height (cm)<input name="height_cm" type="number" inputmode="decimal"></label>
+            <label>Weight (kg)<input name="weight_kg" type="number" step="0.1" inputmode="decimal"></label>
+            <label>Daily activity (outside gym)<select name="activity"><option value="low">Mostly sitting</option><option value="moderate" selected>Some walking / standing</option><option value="high">On my feet most of the day</option></select></label>
+            <label>Goal<select name="goal"><option value="bulk">Build muscle (lean bulk)</option><option value="recomp">Recomposition</option><option value="cut">Lose fat</option><option value="fitness">General fitness</option></select></label>
+            <label>Gym days / week<input name="days_per_week" type="number" min="2" max="6" value="3"></label>
+            <label>Diet<input name="diet" placeholder="e.g. mixed, non-veg, eggs"></label>
+            <label>Calorie target override<input name="kcal_override" type="number" placeholder="leave empty to use estimate"></label>
+          </div>
+          <label>Notes for the coach (injuries, likes, schedule, conditions)<textarea name="notes" rows="3"></textarea></label>
+          <button type="submit">Save profile</button>
+          <p class="msg" id="profileMsg"></p>
+          <div id="targetsBox" class="targets"></div>
+        </form>
+        <div class="card">
+          <h2>Data</h2>
+          <p class="muted small">Download a full backup of your FitHub data (JSON).</p>
+          <a class="button secondary" href="/api/export">Download backup</a>
+          <button id="logoutBtn" class="secondary">Log out</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabs">
+      <button data-go="today" class="on">Today</button>
+      <button data-go="workout">Workout</button>
+      <button data-go="food">Food</button>
+      <button data-go="body">Body</button>
+      <button data-go="coach">Coach</button>
+    </nav>
+  </div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
