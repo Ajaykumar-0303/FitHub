@@ -1,0 +1,297 @@
+(function () {
+  "use strict";
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const clear = (n) => { while (n.firstChild) n.removeChild(n.firstChild); };
+  const r0 = (n) => Math.round(Number(n) || 0);
+  const fmt = (n, d) => (n == null || n === "" || isNaN(n) ? "–" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: d || 0 }));
+  const istToday = () => new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000).toISOString().slice(0, 10);
+  const niceDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short" }); };
+  function msg(id, text, ok) { const m = $(id); m.textContent = text || ""; m.className = "msg " + (text ? (ok ? "ok" : "err") : ""); }
+
+  async function api(path, opts) {
+    const o = Object.assign({ headers: {} }, opts || {});
+    if (o.body && typeof o.body !== "string") { o.body = JSON.stringify(o.body); o.headers["content-type"] = "application/json"; }
+    const res = await fetch(path, o);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== "/api/login") { showLogin(); throw new Error(data.error || "Please log in."); }
+    if (!res.ok) throw new Error(data.error || "Something went wrong.");
+    return data;
+  }
+
+  const cache = { plan: null, day: null, user: null };
+
+  // ---------- navigation ----------
+  const TITLES = { today: "Today", workout: "Workout", food: "Food", body: "Body", coach: "Coach", profile: "Profile" };
+  const loaders = {};
+  function go(name) {
+    $$("[data-screen]").forEach((s) => (s.hidden = s.dataset.screen !== name));
+    $$(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.go === name));
+    $("#title").textContent = TITLES[name];
+    window.scrollTo(0, 0);
+    if (loaders[name]) loaders[name]().catch((e) => console.warn(e));
+    try { history.replaceState(null, "", "#" + name); } catch (e) {}
+  }
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+  $("#profileBtn").addEventListener("click", () => go("profile"));
+
+  // ---------- login ----------
+  function setUser(u) { cache.user = u; $("#whoami").textContent = u ? "Logged in as " + u.charAt(0).toUpperCase() + u.slice(1) : ""; }
+  function showLogin() { $("#login").hidden = false; $("#main").hidden = true; }
+  function showMain() { $("#login").hidden = true; $("#main").hidden = false; const h = (location.hash || "").slice(1); go(TITLES[h] ? h : "today"); }
+  $("#loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); msg("#loginMsg", "");
+    try { const d = await api("/api/login", { method: "POST", body: { user: $("#who").value, password: $("#pw").value } }); $("#pw").value = ""; setUser(d.user); showMain(); }
+    catch (err) { msg("#loginMsg", err.message); }
+  });
+  $("#logoutBtn").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); setUser(null); showLogin(); });
+
+  // ---------- TODAY ----------
+  ["#ciEnergy", "#ciMood", "#ciStress"].forEach((id) => { const s = $(id); s.appendChild(el("option", null, "–")).value = ""; for (let i = 1; i <= 5; i++) { const o = el("option", null, String(i)); o.value = i; s.appendChild(o); } });
+  function setBar(bar, txt, val, target, unit) {
+    const pct = target ? Math.min(100, (val / target) * 100) : 0;
+    bar.style.width = pct + "%"; bar.classList.toggle("over", !!target && val > target * 1.1);
+    txt.textContent = target ? `${fmt(val)} / ${fmt(target)} ${unit}` : `${fmt(val)} ${unit}`;
+  }
+  loaders.today = async function () {
+    const d = await api("/api/today");
+    $("#setupHint").hidden = !!d.targets;
+    const t = d.targets || {};
+    setBar($("#kcalBar"), $("#kcalTxt"), d.todayFood.kcal, t.kcal, "kcal");
+    setBar($("#protBar"), $("#protTxt"), d.todayFood.protein, t.protein, "g");
+    $("#macroTxt").textContent = t.kcal ? `Carbs ${fmt(d.todayFood.carbs)}/${t.carbs} g · Fat ${fmt(d.todayFood.fat)}/${t.fat} g · Water goal ~${t.water_l} L` : "";
+    $("#nextDay").textContent = d.todayFood.workout ? `done today (Day ${d.todayFood.workout.day})` : "Day " + d.next;
+    const plan = await api("/api/plan"); cache.plan = plan;
+    $("#nextList").textContent = plan.plan.days[d.next].map((x) => x.exercise).join(" · ");
+    const w = d.weights[0];
+    $("#weightTxt").textContent = w ? `Last: ${w.weight_kg} kg (${niceDate(w.date)})` + (d.weights[1] ? `, ${(w.weight_kg - d.weights[d.weights.length - 1].weight_kg >= 0 ? "+" : "")}${fmt(w.weight_kg - d.weights[d.weights.length - 1].weight_kg, 1)} kg over ${d.weights.length} logs` : "") : "Weigh yourself in the morning, before food.";
+    if (d.checkin && d.checkin.date === d.today) { $("#ciSleep").value = d.checkin.sleep_h ?? ""; $("#ciEnergy").value = d.checkin.energy ?? ""; $("#ciMood").value = d.checkin.mood ?? ""; $("#ciStress").value = d.checkin.stress ?? ""; $("#ciNote").value = d.checkin.note || ""; }
+  };
+  $("#quickWeightBtn").addEventListener("click", async () => {
+    const v = $("#quickWeight").value; if (!v) return;
+    await api("/api/body", { method: "POST", body: { weight_kg: v } }); $("#quickWeight").value = ""; loaders.today();
+  });
+  $("#ciBtn").addEventListener("click", async () => {
+    try { await api("/api/checkin", { method: "POST", body: { sleep_h: $("#ciSleep").value, energy: $("#ciEnergy").value, mood: $("#ciMood").value, stress: $("#ciStress").value, note: $("#ciNote").value } }); msg("#ciMsg", "Saved.", true); }
+    catch (e) { msg("#ciMsg", e.message); }
+  });
+
+  // ---------- meal estimate (shared by Today and Food) ----------
+  function estimateBox(box, data, onSaved, mealTypeFn) {
+    clear(box);
+    const wrap = el("div", "est");
+    const tbl = el("table"); const hr = el("tr"); ["Item", "kcal", "P", "C", "F"].forEach((h) => hr.appendChild(el("th", null, h))); tbl.appendChild(hr);
+    const rows = data.items.map((it) => {
+      const tr = el("tr");
+      const cells = [["name", "text"], ["kcal", "number"], ["protein", "number"], ["carbs", "number"], ["fat", "number"]].map(([k, type]) => {
+        const td = el("td"); const inp = el("input"); inp.type = type; inp.value = it[k]; if (type === "number") inp.inputMode = "decimal"; inp.dataset.k = k; td.appendChild(inp); tr.appendChild(td); return inp;
+      });
+      tbl.appendChild(tr); return cells;
+    });
+    wrap.appendChild(tbl);
+    wrap.appendChild(el("p", "muted small", data.note || "Check and edit before saving."));
+    const fav = el("input"); fav.placeholder = "Save as favourite (optional name)"; wrap.appendChild(fav);
+    const save = el("button", null, "Save to log"); wrap.appendChild(save);
+    const cancel = el("button", "secondary", "Discard"); cancel.style.marginLeft = "8px"; wrap.appendChild(cancel);
+    cancel.onclick = () => clear(box);
+    save.onclick = async () => {
+      const items = rows.map((cells) => { const o = {}; cells.forEach((i) => (o[i.dataset.k] = i.type === "number" ? Number(i.value) : i.value)); return o; });
+      save.disabled = true;
+      try { await api("/api/meals", { method: "POST", body: { items, meal: mealTypeFn ? mealTypeFn() : guessMeal(), source: "ai", date: $("#foodDate").value || undefined, saveAsFood: fav.value.trim() || undefined } }); clear(box); onSaved(); }
+      catch (e) { save.disabled = false; alert(e.message); }
+    };
+    box.appendChild(wrap);
+  }
+  function guessMeal() { const h = new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000).getHours(); return h < 11 ? "Breakfast" : h < 16 ? "Lunch" : h < 19 ? "Snack" : "Dinner"; }
+  async function runEstimate(input, btn, box, onSaved, mealTypeFn) {
+    const text = input.value.trim(); if (!text) return;
+    btn.disabled = true; btn.textContent = "…"; clear(box); box.appendChild(el("p", "muted small", "Estimating…"));
+    try { const d = await api("/api/food/estimate", { method: "POST", body: { text } }); input.value = ""; estimateBox(box, d, onSaved, mealTypeFn); }
+    catch (e) { clear(box); box.appendChild(el("p", "msg err", e.message)); }
+    finally { btn.disabled = false; btn.textContent = btn.dataset.label; }
+  }
+  $("#quickMealBtn").dataset.label = "Add"; $("#estimateBtn").dataset.label = "Estimate";
+  $("#quickMealBtn").addEventListener("click", () => runEstimate($("#quickMeal"), $("#quickMealBtn"), $("#quickEstimate"), loaders.today));
+  $("#quickMeal").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#quickMealBtn").click(); });
+
+  // ---------- WORKOUT ----------
+  function renderDay(day) {
+    cache.day = day;
+    $$(".seg [data-day]").forEach((b) => b.classList.toggle("on", b.dataset.day === day));
+    const box = $("#exList"); clear(box);
+    cache.plan.plan.days[day].forEach((ex) => {
+      const last = cache.plan.last[ex.exercise];
+      const d = el("div", "ex"); d.dataset.ex = ex.exercise;
+      const h = el("div", "ex-h"); h.appendChild(el("b", null, ex.exercise)); h.appendChild(el("span", "muted small", `${ex.sets} × ${ex.reps} · rest ${ex.rest}`)); d.appendChild(h);
+      d.appendChild(el("div", "muted small", ex.tip + (last ? ` Last: ${last.weight ?? 0} kg × ${last.reps} (${niceDate(last.date)}).` : "")));
+      const g = el("div", "sets"); g.appendChild(el("span", null, "")); g.appendChild(el("span", null, "kg")); g.appendChild(el("span", null, "reps"));
+      for (let i = 1; i <= ex.sets; i++) {
+        g.appendChild(el("span", null, "Set " + i));
+        const w = el("input"); w.type = "number"; w.step = "0.5"; w.inputMode = "decimal"; w.placeholder = last && last.weight ? String(last.weight) : "kg"; w.className = "w";
+        const r = el("input"); r.type = "number"; r.inputMode = "numeric"; r.placeholder = /min|s\b/.test(ex.reps) ? (ex.reps.includes("min") ? "min" : "sec") : ex.reps.split("-")[0]; r.className = "r";
+        g.appendChild(w); g.appendChild(r);
+      }
+      d.appendChild(g); box.appendChild(d);
+    });
+  }
+  $$(".seg [data-day]").forEach((b) => b.addEventListener("click", () => renderDay(b.dataset.day)));
+  loaders.workout = async function () {
+    cache.plan = await api("/api/plan");
+    $("#planName").textContent = cache.plan.plan.name;
+    $("#planInfo").textContent = `${cache.plan.plan.schedule}. ${cache.plan.plan.warmup} ${cache.plan.plan.progression}`;
+    renderDay(cache.plan.next);
+    const h = await api("/api/workouts"); const box = $("#woHistory"); clear(box);
+    if (!h.workouts.length) { box.textContent = "No workouts yet."; return; }
+    h.workouts.forEach((w) => {
+      const it = el("div", "item"); const left = el("div");
+      left.appendChild(el("b", null, `${niceDate(w.date)} · Day ${w.day || "?"}`));
+      const by = {}; w.sets.forEach((s) => { (by[s.exercise] = by[s.exercise] || []).push(`${s.weight_kg ?? 0}×${s.reps}`); });
+      left.appendChild(el("div", null, Object.entries(by).map(([k, v]) => `${k}: ${v.join(", ")}`).join(" · ")));
+      if (w.note) left.appendChild(el("div", null, "Note: " + w.note));
+      const del = el("button", null, "✕"); del.setAttribute("aria-label", "Delete workout");
+      del.onclick = async () => { if (confirmDel()) { await api("/api/workouts/" + w.id, { method: "DELETE" }); loaders.workout(); } };
+      it.appendChild(left); it.appendChild(del); box.appendChild(it);
+    });
+    box.classList.add("list");
+  };
+  function confirmDel() { return window.confirm("Delete this entry?"); }
+  $("#saveWorkout").addEventListener("click", async () => {
+    const sets = [];
+    $$("#exList .ex").forEach((d) => {
+      const ws = $$(".w", d), rs = $$(".r", d);
+      rs.forEach((r, i) => { if (r.value !== "") sets.push({ exercise: d.dataset.ex, set_no: i + 1, reps: r.value, weight_kg: ws[i].value || ws[i].placeholder.replace("kg", "") || 0 }); });
+    });
+    if (!sets.length) return msg("#woMsg", "Enter reps for at least one set.");
+    try { await api("/api/workouts", { method: "POST", body: { day: cache.day, sets, note: $("#woNote").value } }); $("#woNote").value = ""; msg("#woMsg", `Saved ${sets.length} sets. Great work!`, true); loaders.workout(); }
+    catch (e) { msg("#woMsg", e.message); }
+  });
+
+  // ---------- FOOD ----------
+  $("#foodDate").value = istToday();
+  $("#foodDate").addEventListener("change", () => loaders.food());
+  loaders.food = async function () {
+    const date = $("#foodDate").value || istToday();
+    const [d, f, t] = await Promise.all([api("/api/meals?date=" + date), api("/api/foods"), api("/api/profile")]);
+    const box = $("#mealList"); clear(box);
+    if (!d.meals.length) box.appendChild(el("p", "muted small", "Nothing logged for this day."));
+    d.meals.forEach((m) => {
+      const it = el("div", "item"); const left = el("div");
+      left.appendChild(el("div", null, `${m.meal ? m.meal + ": " : ""}${m.name}`));
+      left.appendChild(el("div", "muted small", `${r0(m.kcal)} kcal · P ${fmt(m.protein, 1)} · C ${fmt(m.carbs, 1)} · F ${fmt(m.fat, 1)}`));
+      const del = el("button", null, "✕"); del.setAttribute("aria-label", "Delete"); del.onclick = async () => { await api("/api/meals/" + m.id, { method: "DELETE" }); loaders.food(); };
+      it.appendChild(left); it.appendChild(del); box.appendChild(it);
+    });
+    const tg = t.targets && t.targets.kcal;
+    $("#foodTotal").textContent = `Total: ${r0(d.total.kcal)}${tg ? " / " + tg : ""} kcal · Protein ${r0(d.total.protein)}${t.targets ? " / " + t.targets.protein : ""} g`;
+    const sf = $("#savedFoods"); clear(sf);
+    if (!f.foods.length) sf.textContent = "Save a meal as a favourite to add it with one tap.";
+    f.foods.forEach((x) => {
+      const b = el("button", null, `${x.name} · ${r0(x.kcal)} kcal`);
+      b.onclick = async () => { await api("/api/meals", { method: "POST", body: { date, meal: $("#mealType").value, source: "saved", items: [{ name: x.name, kcal: x.kcal, protein: x.protein, carbs: x.carbs, fat: x.fat }] } }); loaders.food(); };
+      sf.appendChild(b);
+    });
+  };
+  $("#estimateBtn").addEventListener("click", () => runEstimate($("#mealText"), $("#estimateBtn"), $("#estimate"), loaders.food, () => $("#mealType").value));
+  $("#mealText").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#estimateBtn").click(); });
+  $("#manualAdd").addEventListener("click", async () => {
+    const item = { name: $("#mName").value, kcal: $("#mKcal").value, protein: $("#mP").value, carbs: $("#mC").value, fat: $("#mF").value };
+    if (!item.name || item.kcal === "") return alert("Enter at least a name and kcal.");
+    await api("/api/meals", { method: "POST", body: { date: $("#foodDate").value, meal: $("#mealType").value, source: "manual", items: [item] } });
+    ["#mName", "#mKcal", "#mP", "#mC", "#mF"].forEach((i) => ($(i).value = "")); loaders.food();
+  });
+
+  // ---------- BODY ----------
+  function lineChart(box, pts, opts) {
+    clear(box);
+    if (pts.length < 2) { box.appendChild(el("p", "muted small", "Log at least two days to see a chart.")); return; }
+    const W = 340, H = 150, P = 26, ns = "http://www.w3.org/2000/svg";
+    const ys = pts.map((p) => p.y).concat(opts.target ? [opts.target] : []);
+    let mn = Math.min(...ys), mx = Math.max(...ys); if (mx === mn) { mx += 1; mn -= 1; } const pad = (mx - mn) * 0.1; mn -= pad; mx += pad;
+    const X = (i) => P + (W - P - 6) * (i / (pts.length - 1)), Y = (v) => 8 + (H - 30) * (1 - (v - mn) / (mx - mn));
+    const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", opts.label);
+    const mk = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.appendChild(e); return e; };
+    if (opts.target) mk("line", { x1: P, x2: W - 6, y1: Y(opts.target), y2: Y(opts.target), stroke: "currentColor", "stroke-dasharray": "4 4", opacity: ".5" });
+    mk("path", { d: pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.y).toFixed(1)).join(" "), fill: "none", stroke: "var(--brand)", "stroke-width": 2 });
+    pts.forEach((p, i) => { const c = mk("circle", { cx: X(i), cy: Y(p.y), r: 3, fill: "var(--brand)" }); const t = document.createElementNS(ns, "title"); t.textContent = `${niceDate(p.x)}: ${fmt(p.y, 1)} ${opts.unit}`; c.appendChild(t); });
+    const txt = (x, y, s, a) => { const t = mk("text", { x, y, "font-size": 10, fill: "currentColor", "text-anchor": a || "start" }); t.textContent = s; };
+    txt(2, Y(mx - pad) + 4, fmt(mx - pad, 1)); txt(2, Y(mn + pad) + 4, fmt(mn + pad, 1));
+    txt(P, H - 4, niceDate(pts[0].x)); txt(W - 6, H - 4, niceDate(pts[pts.length - 1].x), "end");
+    box.appendChild(svg);
+  }
+  loaders.body = async function () {
+    const d = await api("/api/body");
+    const wpts = d.body.filter((b) => b.weight_kg != null).map((b) => ({ x: b.date, y: b.weight_kg })).reverse();
+    lineChart($("#weightChart"), wpts, { label: "Body weight trend", unit: "kg" });
+    if (wpts.length >= 2) {
+      const days = (new Date(wpts[wpts.length - 1].x) - new Date(wpts[0].x)) / 86400000 || 1;
+      const perWeek = ((wpts[wpts.length - 1].y - wpts[0].y) / days) * 7;
+      const gain = d.goal === "bulk";
+      $("#weightNote").textContent = `Change: ${perWeek >= 0 ? "+" : ""}${fmt(perWeek, 2)} kg/week. ` + (gain ? "For a lean bulk, about +0.25 to +0.5 kg/week is a good pace." : d.goal === "recomp" ? "For recomposition, weight stays roughly steady while strength goes up." : "For steady fat loss, about −0.25 to −0.5 kg/week is a healthy pace. Waist size dropping is a great sign too.");
+    } else $("#weightNote").textContent = "";
+    const tg = d.targets && d.targets.kcal;
+    lineChart($("#calChart"), d.calories.map((c) => ({ x: c.date, y: c.kcal })).reverse(), { label: "Daily calories", unit: "kcal", target: tg });
+  };
+  $("#bSave").addEventListener("click", async () => {
+    if (!$("#bWeight").value && !$("#bWaist").value) return msg("#bMsg", "Enter weight or waist.");
+    try { await api("/api/body", { method: "POST", body: { weight_kg: $("#bWeight").value, waist_cm: $("#bWaist").value } }); $("#bWeight").value = $("#bWaist").value = ""; msg("#bMsg", "Saved.", true); loaders.body(); }
+    catch (e) { msg("#bMsg", e.message); }
+  });
+
+  // ---------- COACH ----------
+  let mode = "trainer";
+  const SUGGEST = {
+    trainer: ["What should I lift today?", "Check my form cues for squats", "Should I increase weight next session?"],
+    food: ["What should I eat for the rest of today?", "Give me a high-protein Indian dinner", "Am I eating enough to gain muscle?"],
+    mind: ["I don't feel motivated today", "How can I sleep better?", "Help me stay consistent this week"],
+  };
+  function bubble(role, text) {
+    const b = el("div", "bubble " + role, String(text).replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, ""));
+    $("#chat").appendChild(b); $("#chat").scrollTop = $("#chat").scrollHeight;
+  }
+  function renderSuggest() { const s = $("#suggest"); clear(s); SUGGEST[mode].forEach((q) => { const b = el("button", null, q); b.onclick = () => { $("#chatIn").value = q; $("#chatForm").requestSubmit(); }; s.appendChild(b); }); }
+  $$(".modes [data-mode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; $$(".modes [data-mode]").forEach((x) => x.classList.toggle("on", x === b)); renderSuggest(); }));
+  loaders.coach = async function () {
+    const d = await api("/api/coach"); clear($("#chat"));
+    if (!d.messages.length) bubble("assistant", "Hi" + (cache.user ? " " + cache.user.charAt(0).toUpperCase() + cache.user.slice(1) : "") + "! I'm your FitHub coach. I can see your plan, workouts, food and check-ins. Pick a mode above and ask me anything, or tell me how you'd like me to coach you.");
+    d.messages.forEach((m) => bubble(m.role, m.content)); renderSuggest();
+  };
+  $("#chatForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); const text = $("#chatIn").value.trim(); if (!text) return;
+    $("#chatIn").value = ""; bubble("user", text);
+    const wait = el("div", "bubble assistant", "Thinking…"); $("#chat").appendChild(wait);
+    try { const d = await api("/api/coach", { method: "POST", body: { message: text, mode } }); wait.remove(); bubble("assistant", d.reply); }
+    catch (err) { wait.textContent = err.message; }
+  });
+  $("#chatIn").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chatForm").requestSubmit(); } });
+  $("#clearChat").addEventListener("click", async () => { if (window.confirm("Clear the whole chat history?")) { await api("/api/coach", { method: "DELETE" }); loaders.coach(); } });
+
+  // ---------- PROFILE ----------
+  function showTargets(t, p) {
+    const box = $("#targetsBox"); clear(box);
+    if (!t) { box.appendChild(el("p", "muted small", "Fill in age, height and weight to see your targets.")); return; }
+    const kcal = t.kcal;
+    [["Daily calories", `${kcal} kcal`], ["Protein", `${t.protein} g`], ["Carbs", `${t.carbs} g`], ["Fat", `${t.fat} g`], ["Water", `~${t.water_l} L`], ["Maintenance (estimate)", `${t.maintain} kcal`]].forEach(([k, v]) => {
+      const row = el("div"); row.appendChild(el("span", null, k + ": ")); row.appendChild(el("b", null, v)); box.appendChild(row);
+    });
+    const how = { bulk: "plus about 300 kcal for a lean bulk", recomp: "at maintenance", cut: "minus about 350 kcal for gradual fat loss", fitness: "minus about 150 kcal to lose a little fat gently" }[p && p.goal] || "";
+    box.appendChild(el("p", "muted small", `Estimates from the Mifflin-St Jeor formula, ${how}. Adjust after 2-3 weeks based on your weight and waist trend.`));
+  }
+  loaders.profile = async function () {
+    const d = await api("/api/profile"); const f = $("#profileForm");
+    if (d.profile) Object.entries(d.profile).forEach(([k, v]) => { if (f.elements[k] && v != null) f.elements[k].value = v; });
+    showTargets(d.targets, d.profile); $("#planNameP").textContent = "Your plan: " + d.plan;
+  };
+  $("#profileForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = e.target; const body = {};
+    Array.from(f.elements).forEach((i) => { if (i.name) body[i.name] = i.value; });
+    try { const d = await api("/api/profile", { method: "POST", body }); showTargets(d.targets, d.profile); $("#planNameP").textContent = "Your plan: " + d.plan; msg("#profileMsg", "Saved. Your plan and targets are updated.", true); }
+    catch (err) { msg("#profileMsg", err.message); }
+  });
+
+  // ---------- start ----------
+  api("/api/session").then((s) => {
+    if (!s.configured) { showLogin(); msg("#loginMsg", "Almost ready: add a PASSWORD_<NAME> secret in Cloudflare, then reload."); return; }
+    if (s.user) { setUser(s.user); showMain(); } else showLogin();
+  }).catch(() => showLogin());
+})();
