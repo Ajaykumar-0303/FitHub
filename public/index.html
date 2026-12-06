@@ -3,17 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0d2b31">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#7c3aed">
 <meta name="robots" content="noindex, nofollow">
 <title>FitHub</title>
-<link rel="stylesheet" href="/app.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div id="app">
   <section id="login" class="screen login" hidden>
+    <div class="logo">💪</div>
     <h1>FitHub</h1>
-    <p class="muted">Your training, food and mind companion.</p>
+    <p class="muted">Train smart. Eat right. Feel good.</p>
     <form id="loginForm" class="card">
       <label for="who">Name</label>
       <input id="who" autocomplete="username" autocapitalize="none" required placeholder="e.g. ajay">
@@ -26,7 +29,7 @@
 
   <div id="main" hidden>
     <header class="top">
-      <div><h1 id="title">Today</h1><div class="muted small" id="whoami"></div></div>
+      <div class="brand"><span class="logo sm">💪</span><div><h1 id="title">Today</h1><div class="small" id="whoami"></div></div></div>
       <button class="icon" id="profileBtn" aria-label="Profile and settings">⚙</button>
     </header>
 
@@ -42,10 +45,14 @@
           <div class="row"><input id="quickMeal" placeholder="What did you eat? e.g. 2 dosa, sambar, 1 egg omelette"><button id="quickMealBtn">Add</button></div>
           <div id="quickEstimate"></div>
         </div>
-        <div class="card">
-          <h2>Next workout: <span id="nextDay">–</span></h2>
-          <p class="muted small" id="nextList"></p>
-          <button class="secondary" data-go="workout">Start workout</button>
+        <div class="card nextcard" id="nextCard">
+          <div class="next-text">
+            <div class="eyebrow">Next workout</div>
+            <h2 id="nextDay">–</h2>
+            <p class="small" id="nextList"></p>
+            <button class="light" data-go="workout">Start workout →</button>
+          </div>
+          <div id="nextMap"></div>
         </div>
         <div class="grid2">
           <div class="card">
@@ -70,12 +77,21 @@
 
       <!-- WORKOUT -->
       <section class="screen" data-screen="workout" hidden>
+        <div class="daypicker" id="dayPicker" role="tablist" aria-label="Workout day"></div>
+        <div class="hero" id="dayHero">
+          <div class="hero-text">
+            <div class="eyebrow" id="heroDay"></div>
+            <h2 id="heroTitle"></h2>
+            <p id="heroFocus"></p>
+            <div class="mchips" id="heroChips"></div>
+          </div>
+          <div id="heroMap"></div>
+        </div>
+        <details class="card plancard"><summary><span id="planName">Plan</span><span class="muted small">How this plan works</span></summary><p class="small" id="planInfo"></p></details>
+        <div id="exList"></div>
         <div class="card">
-          <div class="row between"><h2 id="planName">Plan</h2><div class="seg"><button data-day="A">Day A</button><button data-day="B">Day B</button></div></div>
-          <p class="muted small" id="planInfo"></p>
-          <div id="exList"></div>
           <input id="woNote" placeholder="Notes (how it felt, anything to remember)">
-          <button id="saveWorkout">Save workout</button>
+          <button id="saveWorkout" class="big">Save workout</button>
           <p class="msg" id="woMsg"></p>
         </div>
         <div class="card"><h2>History</h2><div id="woHistory" class="muted small">No workouts yet.</div></div>
@@ -154,21 +170,22 @@
         <div class="card">
           <h2>Data</h2>
           <p class="muted small">Download a full backup of your FitHub data (JSON).</p>
-          <a class="button secondary" href="/api/export">Download backup</a>
+          <a class="button secondary" href="api/export">Download backup</a>
           <button id="logoutBtn" class="secondary">Log out</button>
         </div>
       </section>
     </main>
 
     <nav class="tabs">
-      <button data-go="today" class="on">Today</button>
-      <button data-go="workout">Workout</button>
-      <button data-go="food">Food</button>
-      <button data-go="body">Body</button>
-      <button data-go="coach">Coach</button>
+      <button data-go="today" class="on"><span class="ti">🏠</span>Today</button>
+      <button data-go="workout"><span class="ti">🏋️</span>Workout</button>
+      <button data-go="food"><span class="ti">🍽️</span>Food</button>
+      <button data-go="body"><span class="ti">📈</span>Body</button>
+      <button data-go="coach"><span class="ti">💬</span>Coach</button>
     </nav>
   </div>
 </div>
-<script src="/app.js"></script>
+<script src="body.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
