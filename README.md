@@ -13,3 +13,9 @@ A private gym, food and mind companion for two people. It runs free on Cloudflar
 3. Open the site, log in with your name and password, then fill in the profile (⚙).
 
 Each person sees only their own data. Use Profile → Download backup to export.
+
+## Running on Pages (for fithub.ajaykumar.is-a.dev)
+The same code runs as a Cloudflare Pages project ("advanced mode": `public/_worker.js/`).
+- Pages project build settings: no framework, no build command, output directory `public`.
+- Settings → Bindings: D1 database `DB` → `personal-db`, Workers AI `AI`.
+- Settings → Variables and Secrets: the same `PASSWORD_<NAME>` secrets.

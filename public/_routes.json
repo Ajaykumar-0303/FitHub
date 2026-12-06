@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "include": ["/api/*", "/_worker.js/*", "/_routes.json", "/.assetsignore"],
+  "exclude": []
+}
