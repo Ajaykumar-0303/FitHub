@@ -303,6 +303,7 @@ async function api(request, env, path) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/_worker.js") || url.pathname.startsWith("/_routes.json") || url.pathname.startsWith("/.assetsignore")) return new Response("Not found", { status: 404 });
     if (url.pathname.startsWith("/api/")) {
       try { await ensureSchema(env); return await api(request, env, url.pathname); }
       catch (e) { console.log("api error", String((e && e.stack) || e)); return bad("Server error.", 500); }
