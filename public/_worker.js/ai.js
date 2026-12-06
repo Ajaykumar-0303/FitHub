@@ -20,7 +20,7 @@ function contextText(ctx) {
   lines.push(`Eaten today so far: ${Math.round(f.kcal)} kcal, ${Math.round(f.protein)} g protein.`);
   lines.push(`Last 7 days food: ${ctx.food.map((d) => `${d.date}: ${d.kcal} kcal/${d.protein} g P`).join("; ") || "nothing logged"}.`);
   lines.push(`Last 7 days workouts: ${ctx.workouts.map((w) => `${w.date} day ${w.day || "?"} (${w.sets} sets)`).join("; ") || "none logged"}.`);
-  lines.push(`Next planned session: Day ${ctx.next}.`);
+  lines.push(`Next planned session: ${(ctx.plan.labels && ctx.plan.labels[ctx.next]) || "Day " + ctx.next}.`);
   if (ctx.last) {
     const lp = Object.values(ctx.last).slice(0, 14).map((r) => `${r.exercise} ${r.weight ?? 0} kg x ${r.reps} (${r.date})`);
     if (lp.length) lines.push(`Latest best sets: ${lp.join("; ")}.`);
@@ -46,7 +46,7 @@ const GOALS = {
 export async function coachReply(env, ctx, history, message, mode) {
   const PLAN = ctx.plan;
   const p = ctx.profile || {};
-  const planText = Object.entries(PLAN.days).map(([d, ex]) => `Day ${d}: ` + ex.map((e) => `${e.exercise} ${e.sets}x${e.reps}`).join(", ")).join("\n");
+  const planText = Object.entries(PLAN.days).map(([d, ex]) => `${(PLAN.labels && PLAN.labels[d]) || "Day " + d}: ` + ex.map((e) => `${e.exercise} ${e.sets}x${e.reps}`).join(", ")).join("\n");
   const system = `You are FitHub Coach, a friendly, practical personal trainer, nutrition guide and mindset coach for ${p.name || ctx.user}, a beginner in Chennai, India whose goal is to ${GOALS[p.goal] || GOALS.bulk}.
 ${ctx.profile ? "" : "Their profile is not filled in yet: ask them to complete it in Settings (gear icon) so targets can be calculated."}
 Follow the user's own instructions about style and approach, within the safety rules. Be specific and concise: short paragraphs or bullet points, metric units, Indian food examples where helpful. Base advice on the data below; if data is missing, say what to log.

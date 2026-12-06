@@ -13,7 +13,7 @@
   async function api(path, opts) {
     const o = Object.assign({ headers: {} }, opts || {});
     if (o.body && typeof o.body !== "string") { o.body = JSON.stringify(o.body); o.headers["content-type"] = "application/json"; }
-    const res = await fetch(path, o);
+    const res = await fetch(path.replace(/^\//, ""), o); // relative, so the app also works under /fithub/
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && path !== "/api/login") { showLogin(); throw new Error(data.error || "Please log in."); }
     if (!res.ok) throw new Error(data.error || "Something went wrong.");
@@ -61,9 +61,12 @@
     setBar($("#kcalBar"), $("#kcalTxt"), d.todayFood.kcal, t.kcal, "kcal");
     setBar($("#protBar"), $("#protTxt"), d.todayFood.protein, t.protein, "g");
     $("#macroTxt").textContent = t.kcal ? `Carbs ${fmt(d.todayFood.carbs)}/${t.carbs} g · Fat ${fmt(d.todayFood.fat)}/${t.fat} g · Water goal ~${t.water_l} L` : "";
-    $("#nextDay").textContent = d.todayFood.workout ? `done today (Day ${d.todayFood.workout.day})` : "Day " + d.next;
     const plan = await api("/api/plan"); cache.plan = plan;
-    $("#nextList").textContent = plan.plan.days[d.next].map((x) => x.exercise).join(" · ");
+    const P = plan.plan, kind = P.kind[d.next];
+    $("#nextCard").className = "card nextcard k-" + kind;
+    $("#nextDay").textContent = P.labels[d.next];
+    $("#nextList").textContent = (d.todayFood.workout ? `✓ ${P.labels[d.todayFood.workout.day] || "Workout"} done today – great job! Next time: ` : "") + P.days[d.next].map((x) => x.exercise).join(" · ");
+    const nm = $("#nextMap"); clear(nm); nm.appendChild(BodyMap.render(BodyMap.merge(P.days[d.next].map((x) => x.targets)), KCOL[kind], "md"));
     const w = d.weights[0];
     $("#weightTxt").textContent = w ? `Last: ${w.weight_kg} kg (${niceDate(w.date)})` + (d.weights[1] ? `, ${(w.weight_kg - d.weights[d.weights.length - 1].weight_kg >= 0 ? "+" : "")}${fmt(w.weight_kg - d.weights[d.weights.length - 1].weight_kg, 1)} kg over ${d.weights.length} logs` : "") : "Weigh yourself in the morning, before food.";
     if (d.checkin && d.checkin.date === d.today) { $("#ciSleep").value = d.checkin.sleep_h ?? ""; $("#ciEnergy").value = d.checkin.energy ?? ""; $("#ciMood").value = d.checkin.mood ?? ""; $("#ciStress").value = d.checkin.stress ?? ""; $("#ciNote").value = d.checkin.note || ""; }
@@ -116,36 +119,79 @@
   $("#quickMeal").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#quickMealBtn").click(); });
 
   // ---------- WORKOUT ----------
+  const KCOL = { push: "#e11d48", pull: "#2563eb", legs: "#d97706" };
+  const KNAME = { push: "Push", pull: "Pull", legs: "Legs" };
+  const yt = (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+  function renderPicker() {
+    const P = cache.plan.plan, box = $("#dayPicker"); clear(box);
+    P.order.forEach((k, i) => {
+      const b = el("button", "dchip k-" + P.kind[k]); b.setAttribute("role", "tab"); b.dataset.day = k;
+      b.appendChild(el("span", "dnum", "Day " + (i + 1)));
+      b.appendChild(el("b", null, KNAME[P.kind[k]]));
+      if (k === cache.plan.next) b.appendChild(el("span", "dnext", "Up next"));
+      b.onclick = () => renderDay(k);
+      box.appendChild(b);
+    });
+    const r = el("div", "dchip rest"); r.appendChild(el("span", "dnum", "Day 7")); r.appendChild(el("b", null, "Rest")); r.appendChild(el("span", "dnext", "😴 recover"));
+    box.appendChild(r);
+  }
   function renderDay(day) {
     cache.day = day;
-    $$(".seg [data-day]").forEach((b) => b.classList.toggle("on", b.dataset.day === day));
+    const P = cache.plan.plan, kind = P.kind[day], col = KCOL[kind], exs = P.days[day];
+    $$("#dayPicker [data-day]").forEach((b) => { const on = b.dataset.day === day; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); });
+    $("#dayHero").className = "hero k-" + kind;
+    $("#heroDay").textContent = P.labels[day].split(" · ")[0] + (day === cache.plan.next ? " · up next" : "");
+    $("#heroTitle").textContent = KNAME[kind] + " day";
+    $("#heroFocus").textContent = P.focus[day] + ` · ${exs.length} exercises`;
+    const all = BodyMap.merge(exs.map((x) => x.targets));
+    const hc = $("#heroChips"); clear(hc); all.p.forEach((m) => hc.appendChild(el("span", "mchip", BodyMap.NAMES[m])));
+    const hm = $("#heroMap"); clear(hm); hm.appendChild(BodyMap.render(all, col, "lg"));
     const box = $("#exList"); clear(box);
-    cache.plan.plan.days[day].forEach((ex) => {
+    exs.forEach((ex, idx) => {
       const last = cache.plan.last[ex.exercise];
-      const d = el("div", "ex"); d.dataset.ex = ex.exercise;
-      const h = el("div", "ex-h"); h.appendChild(el("b", null, ex.exercise)); h.appendChild(el("span", "muted small", `${ex.sets} × ${ex.reps} · rest ${ex.rest}`)); d.appendChild(h);
-      d.appendChild(el("div", "muted small", ex.tip + (last ? ` Last: ${last.weight ?? 0} kg × ${last.reps} (${niceDate(last.date)}).` : "")));
-      const g = el("div", "sets"); g.appendChild(el("span", null, "")); g.appendChild(el("span", null, "kg")); g.appendChild(el("span", null, "reps"));
+      const d = el("div", "card ex k-" + kind); d.dataset.ex = ex.exercise;
+      const top = el("div", "ex-top");
+      const info = el("div", "ex-info");
+      info.appendChild(el("span", "num", String(idx + 1)));
+      info.appendChild(el("h3", null, ex.exercise));
+      const pills = el("div", "pills");
+      pills.appendChild(el("span", "pill strong", `${ex.sets} × ${ex.reps}`));
+      if (ex.rest && ex.rest !== "–") pills.appendChild(el("span", "pill", "⏱ " + ex.rest));
+      info.appendChild(pills);
+      const names = ex.targets.p.map((m) => BodyMap.NAMES[m]).join(" · ");
+      info.appendChild(el("div", "mlist", names + (ex.targets.s.length ? " (+ " + ex.targets.s.map((m) => BodyMap.NAMES[m].toLowerCase()).join(", ") + ")" : "")));
+      top.appendChild(info);
+      top.appendChild(BodyMap.render(ex.targets, col, "sm"));
+      d.appendChild(top);
+      const how = el("details", "how"); how.appendChild(el("summary", null, "How to do it"));
+      if (ex.how) {
+        const ol = el("ol"); ex.how.steps.forEach((s) => ol.appendChild(el("li", null, s))); how.appendChild(ol);
+        how.appendChild(el("p", "avoid", "⚠ Avoid: " + ex.how.avoid));
+      }
+      d.appendChild(how);
+      const v = el("a", "video", "▶ Watch demo video"); v.href = yt(ex.video); v.target = "_blank"; v.rel = "noopener noreferrer"; d.appendChild(v);
+      if (last) d.appendChild(el("div", "lastp", `Last time: ${last.weight ?? 0} kg × ${last.reps} (${niceDate(last.date)})`));
+      const g = el("div", "sets"); g.appendChild(el("span", null, "")); g.appendChild(el("span", null, "kg")); g.appendChild(el("span", null, /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : "reps"));
       for (let i = 1; i <= ex.sets; i++) {
-        g.appendChild(el("span", null, "Set " + i));
-        const w = el("input"); w.type = "number"; w.step = "0.5"; w.inputMode = "decimal"; w.placeholder = last && last.weight ? String(last.weight) : "kg"; w.className = "w";
-        const r = el("input"); r.type = "number"; r.inputMode = "numeric"; r.placeholder = /min|s\b/.test(ex.reps) ? (ex.reps.includes("min") ? "min" : "sec") : ex.reps.split("-")[0]; r.className = "r";
+        g.appendChild(el("span", "setno", "Set " + i));
+        const w = el("input"); w.type = "number"; w.step = "0.5"; w.inputMode = "decimal"; w.placeholder = last && last.weight ? String(last.weight) : "kg"; w.className = "w"; w.setAttribute("aria-label", `${ex.exercise} set ${i} weight`);
+        const r = el("input"); r.type = "number"; r.inputMode = "numeric"; r.placeholder = /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : ex.reps.split(/[- ]/)[0]; r.className = "r"; r.setAttribute("aria-label", `${ex.exercise} set ${i} reps`);
         g.appendChild(w); g.appendChild(r);
       }
       d.appendChild(g); box.appendChild(d);
     });
   }
-  $$(".seg [data-day]").forEach((b) => b.addEventListener("click", () => renderDay(b.dataset.day)));
   loaders.workout = async function () {
     cache.plan = await api("/api/plan");
-    $("#planName").textContent = cache.plan.plan.name;
-    $("#planInfo").textContent = `${cache.plan.plan.schedule}. ${cache.plan.plan.warmup} ${cache.plan.plan.progression}`;
-    renderDay(cache.plan.next);
+    const P = cache.plan.plan;
+    $("#planName").textContent = P.name;
+    $("#planInfo").textContent = `${P.schedule} ${P.warmup} ${P.progression} ${P.extra}`;
+    renderPicker(); renderDay(cache.plan.next);
     const h = await api("/api/workouts"); const box = $("#woHistory"); clear(box);
     if (!h.workouts.length) { box.textContent = "No workouts yet."; return; }
     h.workouts.forEach((w) => {
       const it = el("div", "item"); const left = el("div");
-      left.appendChild(el("b", null, `${niceDate(w.date)} · Day ${w.day || "?"}`));
+      left.appendChild(el("b", null, `${niceDate(w.date)} · ${(P.labels && P.labels[w.day]) || "Day " + (w.day || "?")}`));
       const by = {}; w.sets.forEach((s) => { (by[s.exercise] = by[s.exercise] || []).push(`${s.weight_kg ?? 0}×${s.reps}`); });
       left.appendChild(el("div", null, Object.entries(by).map(([k, v]) => `${k}: ${v.join(", ")}`).join(" · ")));
       if (w.note) left.appendChild(el("div", null, "Note: " + w.note));
