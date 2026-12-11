@@ -4,7 +4,7 @@
 // The name after PASSWORD_ is their login name; all their data is kept separate.
 
 import { planForUser, dayForDate } from "./plan.js";
-import { coachReply, estimateMeal } from "./ai.js";
+import { coachReply, estimateMeal, workoutTips } from "./ai.js";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS profile (user TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT)`,
@@ -128,10 +128,10 @@ export async function weekContext(env, user) {
   ]);
   const plan = planForUser(user, profile);
   // The calendar decides the workout: Monday to Saturday, Sunday is rest (then "next" is Monday's workout).
-  const todayKey = dayForDate(today);
+  const todayKey = dayForDate(today, plan);
   const tomorrow = new Date(new Date(today + "T00:00:00Z").getTime() + 86400000).toISOString().slice(0, 10);
   return { user, today, profile, targets: profile ? effTargets(profile) : null, food, todayFood: await daySummary(env, user, today),
-           workouts, weights, checkin, plan, next: todayKey || dayForDate(tomorrow), restToday: !todayKey };
+           workouts, weights, checkin, plan, next: todayKey || dayForDate(tomorrow, plan), restToday: !todayKey };
 }
 
 // best set per exercise on its latest date (for progression hints)
@@ -272,6 +272,16 @@ async function api(request, env, path) {
       sleep_h=excluded.sleep_h, energy=excluded.energy, mood=excluded.mood, stress=excluded.stress, note=excluded.note`,
       user, date, num(body.sleep_h, 0, 16), num(body.energy, 1, 5), num(body.mood, 1, 5), num(body.stress, 1, 5), str(body.note, 300));
     return json({ ok: true });
+  }
+
+  // AI trainer briefing for one workout day
+  if (path === "/api/workout-tips" && method === "POST") {
+    const ctx = await weekContext(env, user);
+    const day = String(body.day || ctx.next);
+    if (!ctx.plan.days[day]) return bad("Unknown workout day.");
+    ctx.last = await lastPerformance(env, user);
+    try { return json({ tips: await workoutTips(env, ctx, day) }); }
+    catch (e) { return bad("The trainer couldn't answer right now: " + String(e.message || e).slice(0, 120), 502); }
   }
 
   // coach

@@ -37,6 +37,29 @@ const OPTIONAL = {
     push2: ["Triceps rope pushdown", 2, "12-15", "60 s"], pull2: ["Face pull", 2, "12-15", "60 s"], legs2: ["Standing calf raise", 2, "12-15", "60 s"],
   },
 };
+// Demo pictures (start and end position) from the public-domain Free Exercise DB.
+export const DEMO_BASE = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/";
+const DEMO = {
+  "Barbell bench press": "Barbell_Bench_Press_-_Medium_Grip", "Dumbbell bench press": "Dumbbell_Bench_Press", "Incline dumbbell press": "Incline_Dumbbell_Press",
+  "Machine chest press": "Leverage_Chest_Press", "Incline push-up": "Incline_Push-Up", "Pec deck fly": "Butterfly",
+  "Seated dumbbell shoulder press": "Dumbbell_Shoulder_Press", "Machine shoulder press": "Leverage_Shoulder_Press", "Dumbbell lateral raise": "Side_Lateral_Raise",
+  "Cable lateral raise": "Cable_Seated_Lateral_Raise", "Triceps rope pushdown": "Triceps_Pushdown_-_Rope_Attachment",
+  "Overhead cable triceps extension": "Cable_Rope_Overhead_Triceps_Extension", "Overhead dumbbell triceps extension": "Dumbbell_One-Arm_Triceps_Extension",
+  "Lat pulldown": "Wide-Grip_Lat_Pulldown", "Assisted pull-up": "Band_Assisted_Pull-Up", "Barbell row": "Bent_Over_Barbell_Row", "One-arm dumbbell row": "One-Arm_Dumbbell_Row",
+  "Seated cable row": "Seated_Cable_Rows", "Face pull": "Face_Pull", "Reverse pec deck": "Reverse_Machine_Flyes", "Barbell curl": "Barbell_Curl",
+  "Dumbbell bicep curl": "Dumbbell_Bicep_Curl", "Hammer curl": "Hammer_Curls", "Incline dumbbell curl": "Incline_Dumbbell_Curl",
+  "Barbell back squat": "Barbell_Full_Squat", "Goblet squat": "Goblet_Squat", "Leg press": "Leg_Press", "Bulgarian split squat": "Split_Squat_with_Dumbbells",
+  "Reverse lunge": "Dumbbell_Rear_Lunge", "Leg extension": "Leg_Extensions", "Romanian deadlift": "Romanian_Deadlift", "Dumbbell Romanian deadlift": "Stiff-Legged_Dumbbell_Deadlift",
+  "Lying leg curl": "Lying_Leg_Curls", "Seated leg curl": "Seated_Leg_Curl", "Hip thrust": "Barbell_Hip_Thrust", "Glute bridge": "Barbell_Glute_Bridge",
+  "Standing calf raise": "Standing_Calf_Raises", "Seated calf raise": "Seated_Calf_Raise", "Hanging knee raise": "Hanging_Leg_Raise", "Plank": "Plank", "Dead bug": "Dead_Bug",
+  "Incline treadmill walk": "Walking_Treadmill", "Cycling": "Bicycling_Stationary", "Cross-trainer": "Elliptical_Trainer",
+};
+
+// One-off changes to the calendar, for a single date and person.
+const ONE_OFF = {
+  date: "2026-12-12", users: ["ajay"], key: "oneoff", weekday: "Saturday",
+  label: "One-off · Pull + Legs", focus: "Pull day plus two leg exercises (this Saturday only)",
+};
 const CARDIO = ["Incline treadmill walk", "Cycling", "Cross-trainer"];
 const KIND = { push1: "push", pull1: "pull", legs1: "legs", push2: "push", pull2: "pull", legs2: "legs" };
 const FOCUS = {
@@ -179,7 +202,7 @@ const FIT = {
 
 function withGuide(plan) {
   const days = {};
-  const dress = (x) => Object.assign({}, x, { how: GUIDE[x.exercise] || null, targets: TARGETS[x.exercise] || { p: [], s: [] }, video: x.exercise + " proper form" });
+  const dress = (x) => Object.assign({}, x, { demo: DEMO[x.exercise] || null, how: GUIDE[x.exercise] || null, targets: TARGETS[x.exercise] || { p: [], s: [] }, video: x.exercise + " proper form" });
   for (const k of ORDER) {
     const own = plan.days[k];
     // main lifts: the first two are the "recommended" ones that get an optional 4th set
@@ -195,6 +218,20 @@ function withGuide(plan) {
 
 export const PLANS = { muscle: withGuide(MUSCLE), fit: withGuide(FIT) };
 
+// Saturday 12 Dec for Ajay only: the Day 5 pull exercises plus two leg exercises.
+function withOneOff(plan) {
+  const base = plan.days.pull2;
+  const find = (name) => { for (const k of plan.order) { const x = plan.days[k].find((y) => y.exercise === name); if (x) return x; } };
+  const legs = ["Leg press", "Lying leg curl"].map((n) => Object.assign({}, find(n), { optional: false, finisher: false, optSet: false }));
+  const main = base.filter((x) => !x.finisher && !x.optional);
+  const days = Object.assign({}, plan.days, { [ONE_OFF.key]: [...main, ...legs, ...base.filter((x) => x.finisher)] });
+  return Object.assign({}, plan, {
+    days, labels: Object.assign({}, plan.labels, { [ONE_OFF.key]: ONE_OFF.label }), kind: Object.assign({}, plan.kind, { [ONE_OFF.key]: "pull" }),
+    focus: Object.assign({}, plan.focus, { [ONE_OFF.key]: ONE_OFF.focus }), oneoff: { date: ONE_OFF.date, key: ONE_OFF.key, weekday: ONE_OFF.weekday },
+  });
+}
+const MUSCLE_ONEOFF = withOneOff(PLANS.muscle);
+
 export function planFor(profile) {
   const g = profile && profile.goal;
   return g === "cut" || g === "fitness" ? PLANS.fit : PLANS.muscle;
@@ -203,12 +240,15 @@ export function planFor(profile) {
 // Ajay trains for muscle gain, Aishu for fat loss and fitness. Anyone else follows their profile goal.
 const FIXED_PLAN = { ajay: "muscle", aishu: "fit" };
 export function planForUser(user, profile) {
-  const key = FIXED_PLAN[String(user || "").toLowerCase()];
-  return key ? PLANS[key] : planFor(profile);
+  const u = String(user || "").toLowerCase();
+  const key = FIXED_PLAN[u];
+  const plan = key ? PLANS[key] : planFor(profile);
+  return plan === PLANS.muscle && ONE_OFF.users.includes(u) ? MUSCLE_ONEOFF : plan;
 }
 
 // Which workout the calendar schedules for a date ("YYYY-MM-DD"); null on Sunday.
-export function dayForDate(dateStr) {
+export function dayForDate(dateStr, plan) {
+  if (plan && plan.oneoff && plan.oneoff.date === dateStr) return plan.oneoff.key;
   const [y, m, d] = String(dateStr).split("-").map(Number);
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return WEEK[wd];
