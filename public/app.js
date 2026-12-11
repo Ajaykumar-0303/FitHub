@@ -506,3 +506,6 @@
     if (s.user) { setUser(s.user); showMain(); warm(); } else showLogin();
   }).catch(() => showLogin());
 })();
+
+// exercise demos: flip start/end photos (JS-driven so it plays even with reduced-motion/battery-saver)
+setInterval(() => document.body.classList.toggle('demo-b'), 900);
