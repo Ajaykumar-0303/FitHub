@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#7c3aed">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FitHub">
 <meta name="robots" content="noindex, nofollow">
 <title>FitHub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,6 +51,18 @@
           <div class="row"><input id="quickMeal" placeholder="What did you eat? e.g. 2 dosa, sambar, 1 egg omelette"><button id="quickMealBtn">Add</button></div>
           <div id="quickEstimate"></div>
         </div>
+        <div class="card" id="weekCard">
+          <div class="row between"><h2>This week</h2><span class="muted small" id="weekTxt"></span></div>
+          <div class="weekdots" id="weekDots"></div>
+        </div>
+        <div class="card water" id="waterCard">
+          <div class="row between"><h2>💧 Water</h2><span class="muted small" id="waterTxt">–</span></div>
+          <div class="track"><div class="fill water-fill" id="waterBar"></div></div>
+          <p class="small" id="waterNext"></p>
+          <div class="slots" id="waterSlots"></div>
+          <label class="remind small"><input type="checkbox" id="waterRemind"> Remind me while FitHub is open</label>
+          <p class="muted small" id="waterNote"></p>
+        </div>
         <div class="card nextcard" id="nextCard">
           <div class="next-text">
             <div class="eyebrow">Next workout</div>
@@ -78,7 +96,7 @@
       <!-- WORKOUT -->
       <section class="screen" data-screen="workout" hidden>
         <div class="daypicker" id="dayPicker" role="tablist" aria-label="Workout day"></div>
-        <div class="hero" id="dayHero">
+        <div class="hero skeleton" id="dayHero">
           <div class="hero-text">
             <div class="eyebrow" id="heroDay"></div>
             <h2 id="heroTitle"></h2>
@@ -88,8 +106,8 @@
           <div id="heroMap"></div>
         </div>
         <details class="card plancard"><summary><span id="planName">Plan</span><span class="muted small">How this plan works</span></summary><p class="small" id="planInfo"></p></details>
-        <div id="exList"><p class="muted small">Loading your plan…</p></div>
-        <div class="card" id="saveCard">
+        <div id="exList"><div class="card sk-card"></div><div class="card sk-card"></div></div>
+        <div class="card" id="saveCard" hidden>
           <div class="row between"><label class="muted small" for="woDate">Workout date</label><input id="woDate" type="date" class="date"></div>
           <input id="woNote" placeholder="Notes (how it felt, anything to remember)">
           <button id="saveWorkout" class="big">Save workout</button>
