@@ -133,7 +133,7 @@
     renderWeek(d); renderWater(t);
     const plan = await api("/api/plan"); cache.plan = plan;
     const P = plan.plan, kind = P.kind[d.next];
-    const wdName = P.weekdays[P.week.indexOf(d.next)];
+    const wdName = wdOf(P, d.next);
     $("#nextCard").className = "card nextcard k-" + kind;
     $("#nextDay").textContent = d.restToday ? `Rest day today · ${wdName}: ${P.labels[d.next].split(" · ")[1]}` : `${wdName} · ${P.labels[d.next]}`;
     $("#nextList").textContent = (d.todayFood.workout ? "✓ Done today – great job! " : "") + (d.restToday ? "Next up: " : "") + P.days[d.next].filter((x) => !x.finisher).map((x) => x.exercise).join(" · ");
@@ -193,6 +193,7 @@
   const KCOL = { push: "#e11d48", pull: "#2563eb", legs: "#d97706" };
   const KNAME = { push: "Push", pull: "Pull", legs: "Legs" };
   const yt = (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+  const wdOf = (P, k) => (k === "oneoff" && P.oneoff ? P.oneoff.weekday : P.weekdays[P.week.indexOf(k)]);
   const todayKey = () => (cache.plan.restToday ? null : cache.plan.next);
   function renderPicker() {
     const P = cache.plan.plan, box = $("#dayPicker"); clear(box);
@@ -204,11 +205,33 @@
       b.onclick = () => renderDay(k);
       box.appendChild(b);
     });
+    if (P.oneoff) {
+      const o = el("button", "dchip k-pull"); o.setAttribute("role", "tab"); o.dataset.day = "oneoff";
+      o.appendChild(el("span", "dnum", P.oneoff.weekday.slice(0, 3) + " " + niceDate(P.oneoff.date)));
+      o.appendChild(el("b", null, "Pull+Legs"));
+      o.appendChild(el("span", "dnext", todayKey() === "oneoff" ? "Today" : "One-off"));
+      o.onclick = () => renderDay("oneoff");
+      box.appendChild(o);
+    }
     const r = el("button", "dchip rest"); r.setAttribute("role", "tab"); r.dataset.rest = "1";
     r.appendChild(el("span", "dnum", "Sun")); r.appendChild(el("b", null, "Rest")); r.appendChild(el("span", "dnext", cache.plan.restToday ? "Today" : "😴 recover"));
     r.onclick = renderRest;
     box.appendChild(r);
   }
+  const tipsKey = (day) => `fh_tips_${cache.user || ""}_${istToday()}_${day}`;
+  function showTips(day) {
+    cache.tipsDay = day; $("#tipsCard").hidden = !day;
+    const saved = day && localStorage.getItem(tipsKey(day));
+    $("#tipsText").textContent = saved || "Personal advice for this workout, based on your goal and last sets.";
+    $("#tipsBtn").textContent = saved ? "Refresh" : "Get tips";
+  }
+  $("#tipsBtn").addEventListener("click", async () => {
+    const day = cache.tipsDay; if (!day) return;
+    const b = $("#tipsBtn"); b.disabled = true; b.textContent = "Thinking…"; $("#tipsText").textContent = "Your trainer is reading your last sets…";
+    try { const r = await api("/api/workout-tips", { method: "POST", body: { day } }); localStorage.setItem(tipsKey(day), r.tips); $("#tipsText").textContent = r.tips; b.textContent = "Refresh"; }
+    catch (e) { $("#tipsText").textContent = e.message; b.textContent = "Try again"; }
+    finally { b.disabled = false; }
+  });
   function renderRest() {
     cache.day = null;
     const P = cache.plan.plan;
@@ -219,7 +242,7 @@
     $("#heroFocus").textContent = "Recovery is when your muscles grow. Sleep well, eat enough protein and take a light walk. Monday is " + P.labels[P.week[1]].split(" · ")[1] + " day.";
     clear($("#heroChips")); clear($("#heroMap"));
     clear($("#exList"));
-    $("#saveCard").hidden = true;
+    $("#saveCard").hidden = true; showTips(null);
   }
   function renderDay(day) {
     cache.day = day;
@@ -227,12 +250,13 @@
     $("#saveCard").hidden = false;
     $$("#dayPicker .dchip").forEach((b) => { const on = b.dataset.day === day; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); });
     $("#dayHero").className = "hero k-" + kind;
-    $("#heroDay").textContent = P.weekdays[P.week.indexOf(day)] + " · " + P.labels[day].split(" · ")[0] + (day === todayKey() ? " · today" : "");
+    $("#heroDay").textContent = wdOf(P, day) + " · " + P.labels[day].split(" · ")[0] + (day === todayKey() ? " · today" : "");
     $("#heroTitle").textContent = KNAME[kind] + " day";
     $("#heroFocus").textContent = P.focus[day] + ` · ${exs.filter((x) => !x.finisher && !x.optional).length} exercises + optional + walk`;
     const all = BodyMap.merge(exs.map((x) => x.targets));
     const hc = $("#heroChips"); clear(hc); all.p.forEach((m) => hc.appendChild(el("span", "mchip", BodyMap.NAMES[m])));
     const hm = $("#heroMap"); clear(hm); hm.appendChild(BodyMap.render(all, col, "lg"));
+    showTips(day);
     const box = $("#exList"); clear(box);
     const st = el("details", "card stretch"); st.appendChild(el("summary", null, "🧘 Warm-up stretches · head to toe (about 5 min)"));
     const stl = el("ol"); P.stretches.forEach((s) => { const li = el("li", null, s.name + " – "); li.appendChild(el("span", null, s.how)); stl.appendChild(li); });
@@ -259,6 +283,12 @@
       top.appendChild(info);
       top.appendChild(BodyMap.render(ex.targets, col, "sm"));
       d.appendChild(top);
+      if (ex.demo) {
+        const dm = el("div", "demo");
+        [0, 1].forEach((n) => { const im = el("img"); im.src = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/" + ex.demo + "/" + n + ".jpg"; im.alt = n ? ex.exercise + " end position" : ex.exercise + " start position"; im.loading = "lazy"; im.decoding = "async"; im.onerror = () => { if (!n) dm.remove(); else im.remove(); }; dm.appendChild(im); });
+        dm.appendChild(el("span", "cap", "Demo"));
+        d.appendChild(dm);
+      }
       const how = el("details", "how"); how.appendChild(el("summary", null, "How to do it"));
       if (ex.how) {
         const ol = el("ol"); ex.how.steps.forEach((s) => ol.appendChild(el("li", null, s))); how.appendChild(ol);
@@ -282,22 +312,39 @@
   $("#woDate").value = istToday(); $("#woDate").max = istToday();
   loaders.workout = async function () {
     $("#woHistory").textContent = "Loading…";
-    $("#saveCard").hidden = true; $("#dayHero").className = "hero skeleton";
+    $("#saveCard").hidden = true; $("#tipsCard").hidden = true; $("#dayHero").className = "hero skeleton";
     ["#heroDay", "#heroTitle", "#heroFocus"].forEach((s) => ($(s).textContent = ""));
     clear($("#heroChips")); clear($("#heroMap")); $("#planName").textContent = "Your plan";
     const ex0 = $("#exList"); clear(ex0); ex0.appendChild(el("div", "card sk-card")); ex0.appendChild(el("div", "card sk-card"));
-    let hist;
-    try { [cache.plan, hist] = await Promise.all([api("/api/plan"), api("/api/workouts")]); }
+    // Show the saved copy of the plan instantly (it rarely changes), then refresh it quietly.
+    const pkey = "fh_plan_" + (cache.user || "");
+    let hist = null, shown = false;
+    const draw = () => {
+      const P = cache.plan.plan;
+      $("#planName").textContent = P.name;
+      $("#planInfo").textContent = `${P.schedule} ${P.warmup} ${P.progression} ${P.extra}`;
+      $("#woDate").value = istToday();
+      renderPicker(); cache.plan.restToday ? renderRest() : renderDay(cache.plan.next); shown = true;
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(pkey) || "null");
+      if (saved && saved.plan && saved.plan.days) {
+        const PP = saved.plan, t = istToday(), k = PP.oneoff && PP.oneoff.date === t ? "oneoff" : PP.week[dayOfWeek(t)];
+        saved.restToday = !k; saved.next = k || PP.week[1]; cache.plan = saved; draw();
+      }
+    } catch (_) {}
+    const histP = api("/api/workouts").catch(() => null);
+    const before = shown ? JSON.stringify([cache.plan.plan, cache.plan.last]) : null;
+    try { const fresh = await api("/api/plan"); localStorage.setItem(pkey, JSON.stringify(fresh)); if (before !== null && JSON.stringify([fresh.plan, fresh.last]) === before) { cache.plan.next = fresh.next; cache.plan.restToday = fresh.restToday; } else cache.plan = fresh; }
     catch (e) {
-      clear(ex0); const er = el("div", "card"); er.appendChild(el("p", "msg err", "Couldn't load your plan. " + e.message));
-      const rt = el("button", null, "Try again"); rt.onclick = () => loaders.workout(); er.appendChild(rt); ex0.appendChild(er); $("#woHistory").textContent = ""; return;
+      if (!shown) { clear(ex0); const er = el("div", "card"); er.appendChild(el("p", "msg err", "Couldn't load your plan. " + e.message)); const rt = el("button", null, "Try again"); rt.onclick = () => loaders.workout(); er.appendChild(rt); ex0.appendChild(er); }
+      $("#woHistory").textContent = ""; return;
     }
-    const P = cache.plan.plan;
-    $("#planName").textContent = P.name;
-    $("#planInfo").textContent = `${P.schedule} ${P.warmup} ${P.progression} ${P.extra}`;
-    $("#woDate").value = istToday();
-    renderPicker(); cache.plan.restToday ? renderRest() : renderDay(cache.plan.next);
+    const keep = cache.day; // don't jump away if you already picked a day while it refreshed
+    if (!shown || before !== JSON.stringify([cache.plan.plan, cache.plan.last])) { draw(); if (keep && cache.plan.plan.days[keep] && keep !== cache.day) renderDay(keep); }
+    hist = await histP; if (!hist) { $("#woHistory").textContent = "Couldn't load history."; return; }
     const h = hist; const box = $("#woHistory"); clear(box);
+    const P = cache.plan.plan;
     if (!h.workouts.length) { box.textContent = "No workouts yet."; return; }
     h.workouts.forEach((w) => {
       const it = el("div", "item"); const left = el("div");
@@ -313,7 +360,8 @@
   };
   $("#woDate").addEventListener("change", () => {
     if (!cache.plan || !$("#woDate").value) return;
-    const key = cache.plan.plan.week[dayOfWeek($("#woDate").value)];
+    const PP = cache.plan.plan;
+    const key = PP.oneoff && PP.oneoff.date === $("#woDate").value ? "oneoff" : PP.week[dayOfWeek($("#woDate").value)];
     key ? renderDay(key) : renderRest();
   });
   function confirmDel() { return window.confirm("Delete this entry?"); }
@@ -452,8 +500,9 @@
   });
 
   // ---------- start ----------
+  const warm = () => api("/api/plan").then((p) => localStorage.setItem("fh_plan_" + (cache.user || ""), JSON.stringify(p))).catch(() => {});
   api("/api/session").then((s) => {
     if (!s.configured) { showLogin(); msg("#loginMsg", "Almost ready: add a PASSWORD_<NAME> secret in Cloudflare, then reload."); return; }
-    if (s.user) { setUser(s.user); showMain(); } else showLogin();
+    if (s.user) { setUser(s.user); showMain(); warm(); } else showLogin();
   }).catch(() => showLogin());
 })();

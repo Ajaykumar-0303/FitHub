@@ -68,6 +68,20 @@ ${SAFETY}`;
   return String(text).trim();
 }
 
+// Short trainer briefing for one session, written by the AI from the person's own data.
+export async function workoutTips(env, ctx, day) {
+  const PLAN = ctx.plan;
+  const exs = PLAN.days[day].map((e) => `${e.exercise} ${e.sets}x${e.reps}${e.optional ? " (optional)" : ""}${e.finisher ? " (finisher)" : ""}`).join(", ");
+  const message = `Give me a trainer briefing for today's session: ${PLAN.labels[day]}. Exercises: ${exs}.
+Reply in plain text (no markdown symbols like ** or #) in exactly these four short sections:
+Focus: one sentence on what to concentrate on today, using my goal.
+Weights: for the first 3 exercises, the weight to try today based on my latest sets (add a little if I hit the top of the rep range, otherwise repeat; if no data say start light and find a weight that leaves 2 reps in the tank).
+Form cues: one important cue for each of the first 3 exercises.
+Stay safe: one sentence on breathing, rest and when to stop.
+Keep it under 150 words in total.`;
+  return coachReply(env, ctx, [], message, "trainer");
+}
+
 const MEAL_SCHEMA = {
   type: "object",
   properties: {
