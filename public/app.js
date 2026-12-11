@@ -55,6 +55,74 @@
     bar.style.width = pct + "%"; bar.classList.toggle("over", !!target && val > target * 1.1);
     txt.textContent = target ? `${fmt(val)} / ${fmt(target)} ${unit}` : `${fmt(val)} ${unit}`;
   }
+  // ---------- week strip ----------
+  function renderWeek(d) {
+    const box = $("#weekDots"); clear(box);
+    const today = d.today || istToday();
+    const [y, m, dd] = today.split("-").map(Number);
+    const base = Date.UTC(y, m - 1, dd);
+    const wd = new Date(base).getUTCDay(); // 0 = Sunday
+    const monday = base - ((wd + 6) % 7) * 86400000;
+    const done = new Set((d.workouts || []).map((w) => w.date));
+    let n = 0;
+    ["M", "T", "W", "T", "F", "S", "S"].forEach((lab, i) => {
+      const ds = new Date(monday + i * 86400000).toISOString().slice(0, 10);
+      const isDone = done.has(ds); if (isDone) n++;
+      const cell = el("div", "wd" + (isDone ? " done" : "") + (ds === today ? " today" : "") + (i === 6 ? " rest" : ""));
+      cell.appendChild(el("i", null, isDone ? "✓" : i === 6 ? "😴" : ""));
+      cell.appendChild(el("span", null, lab)); box.appendChild(cell);
+    });
+    $("#weekTxt").textContent = `${n} of 6 workouts`;
+  }
+
+  // ---------- water schedule (saved on this device) ----------
+  const water = { slots: [], litres: 0 };
+  const waterKey = () => `fh_water_${cache.user || ""}_${istToday()}`;
+  const fmtTime = (mins) => { const h = Math.floor(mins / 60), m = mins % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+  const nowMins = () => { const t = new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000); return t.getHours() * 60 + t.getMinutes(); };
+  function renderWater(t) {
+    water.litres = (t && t.water_l) || 2.5;
+    const glasses = Math.max(6, Math.min(14, Math.round(water.litres / 0.25)));
+    const start = 7 * 60, end = 21 * 60;
+    water.slots = Array.from({ length: glasses }, (_, i) => Math.round((start + ((end - start) * i) / (glasses - 1)) / 5) * 5);
+    paintWater();
+  }
+  function paintWater() {
+    const done = new Set(JSON.parse(localStorage.getItem(waterKey()) || "[]"));
+    const box = $("#waterSlots"); clear(box);
+    const now = nowMins();
+    const dueIdx = water.slots.findIndex((s, i) => s <= now && !done.has(i));
+    water.slots.forEach((s, i) => {
+      const b = el("button", "slot" + (done.has(i) ? " done" : i === dueIdx ? " due" : ""), fmtTime(s)); b.type = "button";
+      b.setAttribute("aria-pressed", done.has(i));
+      b.onclick = () => { done.has(i) ? done.delete(i) : done.add(i); localStorage.setItem(waterKey(), JSON.stringify([...done])); paintWater(); };
+      box.appendChild(b);
+    });
+    const drunk = done.size * 0.25;
+    $("#waterBar").style.width = Math.min(100, (drunk / water.litres) * 100) + "%";
+    $("#waterTxt").textContent = `${fmt(drunk, 2)} / ${fmt(water.litres, 1)} L · ${done.size}/${water.slots.length} glasses`;
+    const next = water.slots.findIndex((s, i) => !done.has(i) && s >= now);
+    $("#waterNext").textContent = done.size >= water.slots.length ? "🎉 Goal reached. Well done!" : dueIdx >= 0 ? `Time for a glass (${fmtTime(water.slots[dueIdx])}). Tap it when done.` : next >= 0 ? `Next glass at ${fmtTime(water.slots[next])}.` : "Day's slots are over. Tap any you've had.";
+    $("#waterNote").textContent = "Each glass is about 250 ml. Ticks are saved on this phone only.";
+    $("#waterRemind").checked = localStorage.getItem("fh_water_remind") === "1" && "Notification" in window && Notification.permission === "granted";
+  }
+  $("#waterRemind").addEventListener("change", async (e) => {
+    if (!e.target.checked) { localStorage.setItem("fh_water_remind", "0"); return; }
+    if (!("Notification" in window)) { e.target.checked = false; $("#waterNote").textContent = "This browser can't show reminders. Use the schedule above."; return; }
+    const p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (p !== "granted") { e.target.checked = false; $("#waterNote").textContent = "Notifications are blocked for this site, so reminders can't show."; return; }
+    localStorage.setItem("fh_water_remind", "1"); $("#waterNote").textContent = "Reminders show only while FitHub is open in the browser or app.";
+  });
+  setInterval(() => {
+    if (!water.slots.length) return paintWater();
+    paintWater();
+    if (localStorage.getItem("fh_water_remind") !== "1" || !("Notification" in window) || Notification.permission !== "granted") return;
+    const done = new Set(JSON.parse(localStorage.getItem(waterKey()) || "[]")); const now = nowMins();
+    const sent = new Set(JSON.parse(sessionStorage.getItem("fh_water_sent") || "[]"));
+    water.slots.forEach((s, i) => { if (s <= now && now - s < 20 && !done.has(i) && !sent.has(i)) { sent.add(i); try { new Notification("💧 Time for water", { body: `Have a glass of water (${fmtTime(s)}).` }); } catch (_) {} } });
+    sessionStorage.setItem("fh_water_sent", JSON.stringify([...sent]));
+  }, 60000);
+
   loaders.today = async function () {
     const d = await api("/api/today");
     $("#setupHint").hidden = !!d.targets;
@@ -62,6 +130,7 @@
     setBar($("#kcalBar"), $("#kcalTxt"), d.todayFood.kcal, t.kcal, "kcal");
     setBar($("#protBar"), $("#protTxt"), d.todayFood.protein, t.protein, "g");
     $("#macroTxt").textContent = t.kcal ? `Carbs ${fmt(d.todayFood.carbs)}/${t.carbs} g · Fat ${fmt(d.todayFood.fat)}/${t.fat} g · Water goal ~${t.water_l} L` : "";
+    renderWeek(d); renderWater(t);
     const plan = await api("/api/plan"); cache.plan = plan;
     const P = plan.plan, kind = P.kind[d.next];
     const wdName = P.weekdays[P.week.indexOf(d.next)];
@@ -210,15 +279,25 @@
       d.appendChild(g); box.appendChild(d);
     });
   }
+  $("#woDate").value = istToday(); $("#woDate").max = istToday();
   loaders.workout = async function () {
     $("#woHistory").textContent = "Loading…";
-    cache.plan = await api("/api/plan");
+    $("#saveCard").hidden = true; $("#dayHero").className = "hero skeleton";
+    ["#heroDay", "#heroTitle", "#heroFocus"].forEach((s) => ($(s).textContent = ""));
+    clear($("#heroChips")); clear($("#heroMap")); $("#planName").textContent = "Your plan";
+    const ex0 = $("#exList"); clear(ex0); ex0.appendChild(el("div", "card sk-card")); ex0.appendChild(el("div", "card sk-card"));
+    let hist;
+    try { [cache.plan, hist] = await Promise.all([api("/api/plan"), api("/api/workouts")]); }
+    catch (e) {
+      clear(ex0); const er = el("div", "card"); er.appendChild(el("p", "msg err", "Couldn't load your plan. " + e.message));
+      const rt = el("button", null, "Try again"); rt.onclick = () => loaders.workout(); er.appendChild(rt); ex0.appendChild(er); $("#woHistory").textContent = ""; return;
+    }
     const P = cache.plan.plan;
     $("#planName").textContent = P.name;
     $("#planInfo").textContent = `${P.schedule} ${P.warmup} ${P.progression} ${P.extra}`;
-    $("#woDate").value = istToday(); $("#woDate").max = istToday();
+    $("#woDate").value = istToday();
     renderPicker(); cache.plan.restToday ? renderRest() : renderDay(cache.plan.next);
-    const h = await api("/api/workouts"); const box = $("#woHistory"); clear(box);
+    const h = hist; const box = $("#woHistory"); clear(box);
     if (!h.workouts.length) { box.textContent = "No workouts yet."; return; }
     h.workouts.forEach((w) => {
       const it = el("div", "item"); const left = el("div");
