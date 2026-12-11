@@ -132,13 +132,27 @@
       b.onclick = () => renderDay(k);
       box.appendChild(b);
     });
-    const r = el("div", "dchip rest"); r.appendChild(el("span", "dnum", "Day 7")); r.appendChild(el("b", null, "Rest")); r.appendChild(el("span", "dnext", "😴 recover"));
+    const r = el("button", "dchip rest"); r.setAttribute("role", "tab"); r.dataset.rest = "1";
+    r.appendChild(el("span", "dnum", "Day 7")); r.appendChild(el("b", null, "Rest")); r.appendChild(el("span", "dnext", "😴 recover"));
+    r.onclick = renderRest;
     box.appendChild(r);
+  }
+  function renderRest() {
+    cache.day = null;
+    $$("#dayPicker .dchip").forEach((b) => { const on = b.classList.contains("rest"); b.classList.toggle("on", on); b.setAttribute("aria-selected", on); if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); });
+    $("#dayHero").className = "hero k-rest";
+    $("#heroDay").textContent = "Day 7";
+    $("#heroTitle").textContent = "Rest day";
+    $("#heroFocus").textContent = "Recovery is when your muscles grow. Sleep well, eat enough protein and take a light walk.";
+    clear($("#heroChips")); clear($("#heroMap"));
+    clear($("#exList"));
+    $("#saveCard").hidden = true;
   }
   function renderDay(day) {
     cache.day = day;
     const P = cache.plan.plan, kind = P.kind[day], col = KCOL[kind], exs = P.days[day];
-    $$("#dayPicker [data-day]").forEach((b) => { const on = b.dataset.day === day; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); });
+    $("#saveCard").hidden = false;
+    $$("#dayPicker .dchip").forEach((b) => { const on = b.dataset.day === day; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); });
     $("#dayHero").className = "hero k-" + kind;
     $("#heroDay").textContent = P.labels[day].split(" · ")[0] + (day === cache.plan.next ? " · up next" : "");
     $("#heroTitle").textContent = KNAME[kind] + " day";
@@ -182,6 +196,7 @@
     });
   }
   loaders.workout = async function () {
+    $("#woHistory").textContent = "Loading…";
     cache.plan = await api("/api/plan");
     const P = cache.plan.plan;
     $("#planName").textContent = P.name;

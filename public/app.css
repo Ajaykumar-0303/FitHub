@@ -95,6 +95,7 @@ header.top { display: flex; justify-content: space-between; align-items: center;
 .k-push { --k: var(--push); --kbg: var(--push-bg); }
 .k-pull { --k: var(--pull); --kbg: var(--pull-bg); }
 .k-legs { --k: var(--legs); --kbg: var(--legs-bg); }
+.k-rest { --k: #64748b; --kbg: #f1f5f9; }
 
 /* next workout card on Today */
 .nextcard { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: linear-gradient(135deg, var(--kbg, #f6f2ff), #fff 75%); border-left: 6px solid var(--k, var(--brand)); }
@@ -115,7 +116,8 @@ header.top { display: flex; justify-content: space-between; align-items: center;
 .dchip .dnext { font-size: 11px; font-weight: 700; color: var(--k, var(--muted)); }
 .dchip.on { background: var(--k); border-color: var(--k); box-shadow: 0 8px 20px color-mix(in srgb, var(--k) 35%, transparent); }
 .dchip.on b, .dchip.on .dnum, .dchip.on .dnext { color: #fff; }
-.dchip.rest { background: #f0f1f7; box-shadow: none; }
+.dchip.rest { --k: #64748b; background: #f0f1f7; box-shadow: none; }
+.dchip.rest.on { background: var(--k); box-shadow: 0 8px 20px color-mix(in srgb, var(--k) 35%, transparent); }
 
 /* hero */
 .hero {
