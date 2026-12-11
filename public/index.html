@@ -90,6 +90,7 @@
         <details class="card plancard"><summary><span id="planName">Plan</span><span class="muted small">How this plan works</span></summary><p class="small" id="planInfo"></p></details>
         <div id="exList"><p class="muted small">Loading your plan…</p></div>
         <div class="card" id="saveCard">
+          <div class="row between"><label class="muted small" for="woDate">Workout date</label><input id="woDate" type="date" class="date"></div>
           <input id="woNote" placeholder="Notes (how it felt, anything to remember)">
           <button id="saveWorkout" class="big">Save workout</button>
           <p class="msg" id="woMsg"></p>
@@ -127,6 +128,7 @@
       <section class="screen" data-screen="body" hidden>
         <div class="card">
           <h2>Log body</h2>
+          <div class="row between"><label class="muted small" for="bDate">Date</label><input id="bDate" type="date" class="date"></div>
           <div class="grid-in"><input id="bWeight" type="number" step="0.1" inputmode="decimal" placeholder="Weight kg"><input id="bWaist" type="number" step="0.5" inputmode="decimal" placeholder="Waist cm (optional)"></div>
           <button id="bSave">Save</button><p class="msg" id="bMsg"></p>
         </div>

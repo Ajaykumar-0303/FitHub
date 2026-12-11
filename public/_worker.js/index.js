@@ -3,7 +3,7 @@
 // Users: each person has a secret named PASSWORD_<NAME> in Cloudflare (e.g. PASSWORD_AJAY).
 // The name after PASSWORD_ is their login name; all their data is kept separate.
 
-import { planFor, nextWorkout } from "./plan.js";
+import { planForUser, dayForDate } from "./plan.js";
 import { coachReply, estimateMeal } from "./ai.js";
 
 const SCHEMA = [
@@ -126,9 +126,12 @@ export async function weekContext(env, user) {
     first(env, "SELECT * FROM checkins WHERE user = ? ORDER BY date DESC LIMIT 1", user),
     first(env, "SELECT day FROM workouts WHERE user = ? ORDER BY date DESC, id DESC LIMIT 1", user),
   ]);
-  const plan = planFor(profile);
+  const plan = planForUser(user, profile);
+  // The calendar decides the workout: Monday to Saturday, Sunday is rest (then "next" is Monday's workout).
+  const todayKey = dayForDate(today);
+  const tomorrow = new Date(new Date(today + "T00:00:00Z").getTime() + 86400000).toISOString().slice(0, 10);
   return { user, today, profile, targets: profile ? effTargets(profile) : null, food, todayFood: await daySummary(env, user, today),
-           workouts, weights, checkin, plan, next: nextWorkout(lastDay && lastDay.day) };
+           workouts, weights, checkin, plan, next: todayKey || dayForDate(tomorrow), restToday: !todayKey };
 }
 
 // best set per exercise on its latest date (for progression hints)
@@ -158,7 +161,7 @@ async function api(request, env, path) {
 
   // profile
   if (path === "/api/profile") {
-    if (method === "GET") { const p = await getProfile(env, user); return json({ user, profile: p, targets: p ? effTargets(p) : null, plan: planFor(p).name }); }
+    if (method === "GET") { const p = await getProfile(env, user); return json({ user, profile: p, targets: p ? effTargets(p) : null, plan: planForUser(user, p).name }); }
     const p = {
       name: str(body.name, 40), sex: body.sex === "female" ? "female" : "male", age: num(body.age, 14, 90),
       height_cm: num(body.height_cm, 120, 230), weight_kg: num(body.weight_kg, 30, 250),
@@ -168,7 +171,7 @@ async function api(request, env, path) {
       notes: str(body.notes, 500), kcal_override: num(body.kcal_override, 1200, 5000),
     };
     await run(env, "INSERT INTO profile (user, data, updated) VALUES (?, ?, ?) ON CONFLICT(user) DO UPDATE SET data = excluded.data, updated = excluded.updated", user, JSON.stringify(p), new Date().toISOString());
-    return json({ user, profile: p, targets: effTargets(p), plan: planFor(p).name });
+    return json({ user, profile: p, targets: effTargets(p), plan: planForUser(user, p).name });
   }
 
   if (path === "/api/today") {
@@ -180,7 +183,7 @@ async function api(request, env, path) {
   // workouts
   if (path === "/api/plan") {
     const ctx = await weekContext(env, user);
-    return json({ plan: ctx.plan, last: await lastPerformance(env, user), next: ctx.next });
+    return json({ plan: ctx.plan, last: await lastPerformance(env, user), next: ctx.next, restToday: ctx.restToday });
   }
   if (path === "/api/workouts" && method === "GET") {
     const rows = await all(env, `SELECT w.id, w.date, w.day, w.note, s.exercise, s.set_no, s.reps, s.weight_kg FROM workouts w
@@ -198,7 +201,7 @@ async function api(request, env, path) {
       .map((s, i) => ({ exercise: str(s.exercise, 60), set_no: num(s.set_no, 1, 20) || i + 1, reps: num(s.reps, 0, 300), weight_kg: num(s.weight_kg, 0, 500) }))
       .filter((s) => s.exercise && s.reps != null);
     if (!sets.length) return bad("Add at least one set with reps.");
-    const plan = planFor(await getProfile(env, user)).key;
+    const plan = planForUser(user, await getProfile(env, user)).key;
     const w = await first(env, "INSERT INTO workouts (user, date, day, plan, note) VALUES (?, ?, ?, ?, ?) RETURNING id", user, date, str(body.day, 20), plan, str(body.note, 300));
     await env.DB.batch(sets.map((s) => env.DB.prepare("INSERT INTO sets (workout_id, exercise, set_no, reps, weight_kg) VALUES (?,?,?,?,?)").bind(w.id, s.exercise, s.set_no, s.reps, s.weight_kg)));
     return json({ ok: true, id: w.id });

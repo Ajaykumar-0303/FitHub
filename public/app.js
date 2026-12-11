@@ -7,6 +7,7 @@
   const r0 = (n) => Math.round(Number(n) || 0);
   const fmt = (n, d) => (n == null || n === "" || isNaN(n) ? "–" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: d || 0 }));
   const istToday = () => new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000).toISOString().slice(0, 10);
+  const dayOfWeek = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).getDay(); };
   const niceDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short" }); };
   function msg(id, text, ok) { const m = $(id); m.textContent = text || ""; m.className = "msg " + (text ? (ok ? "ok" : "err") : ""); }
 
@@ -63,9 +64,10 @@
     $("#macroTxt").textContent = t.kcal ? `Carbs ${fmt(d.todayFood.carbs)}/${t.carbs} g · Fat ${fmt(d.todayFood.fat)}/${t.fat} g · Water goal ~${t.water_l} L` : "";
     const plan = await api("/api/plan"); cache.plan = plan;
     const P = plan.plan, kind = P.kind[d.next];
+    const wdName = P.weekdays[P.week.indexOf(d.next)];
     $("#nextCard").className = "card nextcard k-" + kind;
-    $("#nextDay").textContent = P.labels[d.next];
-    $("#nextList").textContent = (d.todayFood.workout ? `✓ ${P.labels[d.todayFood.workout.day] || "Workout"} done today – great job! Next time: ` : "") + P.days[d.next].map((x) => x.exercise).join(" · ");
+    $("#nextDay").textContent = d.restToday ? `Rest day today · ${wdName}: ${P.labels[d.next].split(" · ")[1]}` : `${wdName} · ${P.labels[d.next]}`;
+    $("#nextList").textContent = (d.todayFood.workout ? "✓ Done today – great job! " : "") + (d.restToday ? "Next up: " : "") + P.days[d.next].filter((x) => !x.finisher).map((x) => x.exercise).join(" · ");
     const nm = $("#nextMap"); clear(nm); nm.appendChild(BodyMap.render(BodyMap.merge(P.days[d.next].map((x) => x.targets)), KCOL[kind], "md"));
     const w = d.weights[0];
     $("#weightTxt").textContent = w ? `Last: ${w.weight_kg} kg (${niceDate(w.date)})` + (d.weights[1] ? `, ${(w.weight_kg - d.weights[d.weights.length - 1].weight_kg >= 0 ? "+" : "")}${fmt(w.weight_kg - d.weights[d.weights.length - 1].weight_kg, 1)} kg over ${d.weights.length} logs` : "") : "Weigh yourself in the morning, before food.";
@@ -122,28 +124,30 @@
   const KCOL = { push: "#e11d48", pull: "#2563eb", legs: "#d97706" };
   const KNAME = { push: "Push", pull: "Pull", legs: "Legs" };
   const yt = (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+  const todayKey = () => (cache.plan.restToday ? null : cache.plan.next);
   function renderPicker() {
     const P = cache.plan.plan, box = $("#dayPicker"); clear(box);
-    P.order.forEach((k, i) => {
+    P.order.forEach((k) => {
       const b = el("button", "dchip k-" + P.kind[k]); b.setAttribute("role", "tab"); b.dataset.day = k;
-      b.appendChild(el("span", "dnum", "Day " + (i + 1)));
+      b.appendChild(el("span", "dnum", P.weekdays[P.week.indexOf(k)].slice(0, 3)));
       b.appendChild(el("b", null, KNAME[P.kind[k]]));
-      if (k === cache.plan.next) b.appendChild(el("span", "dnext", "Up next"));
+      if (k === todayKey()) b.appendChild(el("span", "dnext", "Today"));
       b.onclick = () => renderDay(k);
       box.appendChild(b);
     });
     const r = el("button", "dchip rest"); r.setAttribute("role", "tab"); r.dataset.rest = "1";
-    r.appendChild(el("span", "dnum", "Day 7")); r.appendChild(el("b", null, "Rest")); r.appendChild(el("span", "dnext", "😴 recover"));
+    r.appendChild(el("span", "dnum", "Sun")); r.appendChild(el("b", null, "Rest")); r.appendChild(el("span", "dnext", cache.plan.restToday ? "Today" : "😴 recover"));
     r.onclick = renderRest;
     box.appendChild(r);
   }
   function renderRest() {
     cache.day = null;
+    const P = cache.plan.plan;
     $$("#dayPicker .dchip").forEach((b) => { const on = b.classList.contains("rest"); b.classList.toggle("on", on); b.setAttribute("aria-selected", on); if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); });
     $("#dayHero").className = "hero k-rest";
-    $("#heroDay").textContent = "Day 7";
+    $("#heroDay").textContent = "Sunday";
     $("#heroTitle").textContent = "Rest day";
-    $("#heroFocus").textContent = "Recovery is when your muscles grow. Sleep well, eat enough protein and take a light walk.";
+    $("#heroFocus").textContent = "Recovery is when your muscles grow. Sleep well, eat enough protein and take a light walk. Monday is " + P.labels[P.week[1]].split(" · ")[1] + " day.";
     clear($("#heroChips")); clear($("#heroMap"));
     clear($("#exList"));
     $("#saveCard").hidden = true;
@@ -154,20 +158,29 @@
     $("#saveCard").hidden = false;
     $$("#dayPicker .dchip").forEach((b) => { const on = b.dataset.day === day; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); });
     $("#dayHero").className = "hero k-" + kind;
-    $("#heroDay").textContent = P.labels[day].split(" · ")[0] + (day === cache.plan.next ? " · up next" : "");
+    $("#heroDay").textContent = P.weekdays[P.week.indexOf(day)] + " · " + P.labels[day].split(" · ")[0] + (day === todayKey() ? " · today" : "");
     $("#heroTitle").textContent = KNAME[kind] + " day";
-    $("#heroFocus").textContent = P.focus[day] + ` · ${exs.length} exercises`;
+    $("#heroFocus").textContent = P.focus[day] + ` · ${exs.filter((x) => !x.finisher && !x.optional).length} exercises + optional + walk`;
     const all = BodyMap.merge(exs.map((x) => x.targets));
     const hc = $("#heroChips"); clear(hc); all.p.forEach((m) => hc.appendChild(el("span", "mchip", BodyMap.NAMES[m])));
     const hm = $("#heroMap"); clear(hm); hm.appendChild(BodyMap.render(all, col, "lg"));
     const box = $("#exList"); clear(box);
+    const st = el("details", "card stretch"); st.appendChild(el("summary", null, "🧘 Warm-up stretches · head to toe (about 5 min)"));
+    const stl = el("ol"); P.stretches.forEach((s) => { const li = el("li", null, s.name + " – "); li.appendChild(el("span", null, s.how)); stl.appendChild(li); });
+    st.appendChild(stl); st.appendChild(el("p", "muted small", "Easy and controlled, no pain. Then 2 light sets of your first exercise."));
+    const sv = el("a", "video", "▶ Watch a head-to-toe stretch routine"); sv.href = yt("head to toe dynamic warm up stretches before gym"); sv.target = "_blank"; sv.rel = "noopener noreferrer"; st.appendChild(sv);
+    box.appendChild(st);
+    let num = 0;
     exs.forEach((ex, idx) => {
       const last = cache.plan.last[ex.exercise];
-      const d = el("div", "card ex k-" + kind); d.dataset.ex = ex.exercise;
+      const d = el("div", "card ex k-" + kind + (ex.optional ? " optional" : "")); d.dataset.ex = ex.exercise;
       const top = el("div", "ex-top");
       const info = el("div", "ex-info");
-      info.appendChild(el("span", "num", String(idx + 1)));
-      info.appendChild(el("h3", null, ex.exercise));
+      info.appendChild(el("span", "num", ex.finisher ? "🏃" : ex.optional ? "+" : String(++num)));
+      const h3 = el("h3", null, ex.exercise);
+      if (ex.optional) h3.appendChild(el("span", "badge", "Optional"));
+      if (ex.finisher) h3.appendChild(el("span", "badge fin", "Finish"));
+      info.appendChild(h3);
       const pills = el("div", "pills");
       pills.appendChild(el("span", "pill strong", `${ex.sets} × ${ex.reps}`));
       if (ex.rest && ex.rest !== "–") pills.appendChild(el("span", "pill", "⏱ " + ex.rest));
@@ -186,10 +199,12 @@
       const v = el("a", "video", "▶ Watch demo video"); v.href = yt(ex.video); v.target = "_blank"; v.rel = "noopener noreferrer"; d.appendChild(v);
       if (last) d.appendChild(el("div", "lastp", `Last time: ${last.weight ?? 0} kg × ${last.reps} (${niceDate(last.date)})`));
       const g = el("div", "sets"); g.appendChild(el("span", null, "")); g.appendChild(el("span", null, "kg")); g.appendChild(el("span", null, /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : "reps"));
-      for (let i = 1; i <= ex.sets; i++) {
-        g.appendChild(el("span", "setno", "Set " + i));
-        const w = el("input"); w.type = "number"; w.step = "0.5"; w.inputMode = "decimal"; w.placeholder = last && last.weight ? String(last.weight) : "kg"; w.className = "w"; w.setAttribute("aria-label", `${ex.exercise} set ${i} weight`);
-        const r = el("input"); r.type = "number"; r.inputMode = "numeric"; r.placeholder = /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : ex.reps.split(/[- ]/)[0]; r.className = "r"; r.setAttribute("aria-label", `${ex.exercise} set ${i} reps`);
+      const rows = ex.sets + (ex.optSet ? 1 : 0);
+      for (let i = 1; i <= rows; i++) {
+        const isOpt = ex.optSet && i === rows;
+        g.appendChild(el("span", "setno" + (isOpt ? " opt" : ""), isOpt ? "Set " + i + " (optional)" : "Set " + i));
+        const w = el("input"); w.type = "number"; w.step = "0.5"; w.inputMode = "decimal"; w.placeholder = last && last.weight ? String(last.weight) : "kg"; w.className = "w" + (isOpt ? " optin" : ""); w.setAttribute("aria-label", `${ex.exercise} set ${i} weight`);
+        const r = el("input"); r.type = "number"; r.inputMode = "numeric"; r.placeholder = /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : ex.reps.split(/[- ]/)[0]; r.className = "r" + (isOpt ? " optin" : ""); r.setAttribute("aria-label", `${ex.exercise} set ${i} reps`);
         g.appendChild(w); g.appendChild(r);
       }
       d.appendChild(g); box.appendChild(d);
@@ -201,7 +216,8 @@
     const P = cache.plan.plan;
     $("#planName").textContent = P.name;
     $("#planInfo").textContent = `${P.schedule} ${P.warmup} ${P.progression} ${P.extra}`;
-    renderPicker(); renderDay(cache.plan.next);
+    $("#woDate").value = istToday(); $("#woDate").max = istToday();
+    renderPicker(); cache.plan.restToday ? renderRest() : renderDay(cache.plan.next);
     const h = await api("/api/workouts"); const box = $("#woHistory"); clear(box);
     if (!h.workouts.length) { box.textContent = "No workouts yet."; return; }
     h.workouts.forEach((w) => {
@@ -216,6 +232,11 @@
     });
     box.classList.add("list");
   };
+  $("#woDate").addEventListener("change", () => {
+    if (!cache.plan || !$("#woDate").value) return;
+    const key = cache.plan.plan.week[dayOfWeek($("#woDate").value)];
+    key ? renderDay(key) : renderRest();
+  });
   function confirmDel() { return window.confirm("Delete this entry?"); }
   $("#saveWorkout").addEventListener("click", async () => {
     const sets = [];
@@ -224,7 +245,7 @@
       rs.forEach((r, i) => { if (r.value !== "") sets.push({ exercise: d.dataset.ex, set_no: i + 1, reps: r.value, weight_kg: ws[i].value || ws[i].placeholder.replace("kg", "") || 0 }); });
     });
     if (!sets.length) return msg("#woMsg", "Enter reps for at least one set.");
-    try { await api("/api/workouts", { method: "POST", body: { day: cache.day, sets, note: $("#woNote").value } }); $("#woNote").value = ""; msg("#woMsg", `Saved ${sets.length} sets. Great work!`, true); loaders.workout(); }
+    try { await api("/api/workouts", { method: "POST", body: { day: cache.day, sets, note: $("#woNote").value, date: $("#woDate").value || undefined } }); $("#woNote").value = ""; msg("#woMsg", `Saved ${sets.length} sets. Great work!`, true); loaders.workout(); }
     catch (e) { msg("#woMsg", e.message); }
   });
 
@@ -293,9 +314,10 @@
     const tg = d.targets && d.targets.kcal;
     lineChart($("#calChart"), d.calories.map((c) => ({ x: c.date, y: c.kcal })).reverse(), { label: "Daily calories", unit: "kcal", target: tg });
   };
+  $("#bDate").value = istToday(); $("#bDate").max = istToday();
   $("#bSave").addEventListener("click", async () => {
     if (!$("#bWeight").value && !$("#bWaist").value) return msg("#bMsg", "Enter weight or waist.");
-    try { await api("/api/body", { method: "POST", body: { weight_kg: $("#bWeight").value, waist_cm: $("#bWaist").value } }); $("#bWeight").value = $("#bWaist").value = ""; msg("#bMsg", "Saved.", true); loaders.body(); }
+    try { await api("/api/body", { method: "POST", body: { weight_kg: $("#bWeight").value, waist_cm: $("#bWaist").value, date: $("#bDate").value || undefined } }); $("#bWeight").value = $("#bWaist").value = ""; $("#bDate").value = istToday(); msg("#bMsg", "Saved.", true); loaders.body(); }
     catch (e) { msg("#bMsg", e.message); }
   });
 

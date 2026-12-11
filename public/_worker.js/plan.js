@@ -1,12 +1,43 @@
-// Training plans: Push / Pull / Legs, twice a week.
-// Days 4-6 train the same muscles as days 1-3 but with DIFFERENT exercises.
-// Each person gets the version that matches their profile goal.
+// Training plans: Legs / Push / Pull / Push / Pull / Legs, Monday to Saturday, Sunday rest.
+// Days 4-6 train the same muscles as days 2-3 and 1 but with DIFFERENT exercises.
+// Ajay uses the muscle-building plan, Aishu the fat-loss and fitness plan.
 
-const ORDER = ["push1", "pull1", "legs1", "push2", "pull2", "legs2"];
+const ORDER = ["legs1", "push1", "pull1", "push2", "pull2", "legs2"];
 const LABELS = {
-  push1: "Day 1 · Push", pull1: "Day 2 · Pull", legs1: "Day 3 · Legs",
+  legs1: "Day 1 · Legs", push1: "Day 2 · Push", pull1: "Day 3 · Pull",
   push2: "Day 4 · Push", pull2: "Day 5 · Pull", legs2: "Day 6 · Legs",
 };
+// Calendar: index = JavaScript weekday (0 = Sunday). Sunday is a rest day.
+const WEEK = [null, "legs1", "push1", "pull1", "push2", "pull2", "legs2"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// Head-to-toe warm-up stretches, done before lifting.
+const STRETCHES = [
+  { name: "Neck tilts and slow rolls", how: "5 each way" },
+  { name: "Shoulder rolls", how: "10 forward, 10 back" },
+  { name: "Arm circles", how: "10 each direction" },
+  { name: "Chest opener (hands behind back)", how: "20 s" },
+  { name: "Torso twists", how: "10 each side" },
+  { name: "Cat-cow", how: "8 slow reps" },
+  { name: "Hip circles", how: "10 each direction" },
+  { name: "Standing quad stretch", how: "20 s each leg" },
+  { name: "Hamstring reach", how: "20 s each leg" },
+  { name: "Calf stretch against a wall", how: "20 s each leg" },
+  { name: "Ankle circles", how: "10 each foot" },
+];
+
+// One optional extra exercise at the end of each day (before the walk).
+const OPTIONAL = {
+  muscle: {
+    legs1: ["Hip thrust", 2, "10-12", "90 s"], push1: ["Pec deck fly", 2, "12-15", "60 s"], pull1: ["Reverse pec deck", 2, "12-15", "60 s"],
+    push2: ["Triceps rope pushdown", 2, "12-15", "60 s"], pull2: ["Hammer curl", 2, "10-12", "60 s"], legs2: ["Standing calf raise", 2, "12-15", "60 s"],
+  },
+  fit: {
+    legs1: ["Hip thrust", 2, "10-12", "90 s"], push1: ["Pec deck fly", 2, "12-15", "60 s"], pull1: ["Hammer curl", 2, "12-15", "60 s"],
+    push2: ["Triceps rope pushdown", 2, "12-15", "60 s"], pull2: ["Face pull", 2, "12-15", "60 s"], legs2: ["Standing calf raise", 2, "12-15", "60 s"],
+  },
+};
+const CARDIO = ["Incline treadmill walk", "Cycling", "Cross-trainer"];
 const KIND = { push1: "push", pull1: "pull", legs1: "legs", push2: "push", pull2: "pull", legs2: "legs" };
 const FOCUS = {
   push1: "Chest, shoulders, triceps", pull1: "Back, rear delts, biceps", legs1: "Quads, hamstrings, glutes, calves",
@@ -115,7 +146,7 @@ const e = (exercise, sets, reps, rest) => ({ exercise, sets, reps, rest });
 const MUSCLE = {
   key: "muscle",
   name: "Push / Pull / Legs ×2 – muscle building",
-  schedule: "6 days a week: Push, Pull, Legs, Push, Pull, Legs, then 1 rest day. Days 4-6 use different exercises for the same muscles. Missed a day? Just continue with the next one.",
+  schedule: "Monday to Saturday: Legs, Push, Pull, Push, Pull, Legs. Sunday is rest. Days 4-6 use different exercises for the same muscles. Missed a day? Log it with the date picker, or just carry on with the day the calendar shows. Start with the head-to-toe stretches, finish with the optional exercise and the incline treadmill walk.",
   progression: "When you hit the top of the rep range on all sets with good form, add the smallest weight step next time (2.5 kg barbell, 1-2 kg dumbbells/machines).",
   warmup: "Warm up: 5 min easy cardio, then 2 light sets of the first exercise.",
   extra: "Eat in a small surplus, hit your protein, sleep 7-9 h. Leave 1-2 reps in the tank on every set.",
@@ -132,7 +163,7 @@ const MUSCLE = {
 const FIT = {
   key: "fit",
   name: "Push / Pull / Legs ×2 – fat loss & fitness",
-  schedule: "6 days a week: Push, Pull, Legs, Push, Pull, Legs, then 1 rest day. Days 4-6 use different exercises. Each day ends with 15 min of cardio. Missed a day? Just continue with the next one.",
+  schedule: "Monday to Saturday: Legs, Push, Pull, Push, Pull, Legs. Sunday is rest. Days 4-6 use different exercises. Every day ends with 15 min of cardio. Missed a day? Log it with the date picker, or just carry on with the day the calendar shows. Start with the head-to-toe stretches.",
   progression: "When all sets reach the top of the rep range with good form, go up one small weight step next time.",
   warmup: "Warm up: 5 min easy walk or cycle, then 1-2 light sets of the first exercise.",
   extra: "Aim for 7,000-9,000 steps a day, hit your protein, sleep 7-9 h. Rest 1 minute between most sets to keep the heart rate up.",
@@ -148,8 +179,18 @@ const FIT = {
 
 function withGuide(plan) {
   const days = {};
-  for (const k of ORDER) days[k] = plan.days[k].map((x) => Object.assign({}, x, { how: GUIDE[x.exercise] || null, targets: TARGETS[x.exercise] || { p: [], s: [] }, video: x.exercise + " proper form" }));
-  return Object.assign({}, plan, { days, order: ORDER, labels: LABELS, focus: FOCUS, kind: KIND });
+  const dress = (x) => Object.assign({}, x, { how: GUIDE[x.exercise] || null, targets: TARGETS[x.exercise] || { p: [], s: [] }, video: x.exercise + " proper form" });
+  for (const k of ORDER) {
+    const own = plan.days[k];
+    // main lifts: the first two are the "recommended" ones that get an optional 4th set
+    const main = own.filter((x) => !CARDIO.includes(x.exercise)).map((x, i) => (i < 2 ? Object.assign({}, x, { optSet: true }) : x));
+    const optional = Object.assign(e(...OPTIONAL[plan.key][k]), { optional: true });
+    let cardio = own.filter((x) => CARDIO.includes(x.exercise));
+    if (!cardio.length) cardio = [e("Incline treadmill walk", 1, plan.key === "fit" ? "15 min" : "10-15 min", "–")];
+    cardio = cardio.map((x) => Object.assign({}, x, { finisher: true }));
+    days[k] = [...main, optional, ...cardio].map(dress);
+  }
+  return Object.assign({}, plan, { days, order: ORDER, labels: LABELS, focus: FOCUS, kind: KIND, week: WEEK, weekdays: WEEKDAYS, stretches: STRETCHES });
 }
 
 export const PLANS = { muscle: withGuide(MUSCLE), fit: withGuide(FIT) };
@@ -157,6 +198,20 @@ export const PLANS = { muscle: withGuide(MUSCLE), fit: withGuide(FIT) };
 export function planFor(profile) {
   const g = profile && profile.goal;
   return g === "cut" || g === "fitness" ? PLANS.fit : PLANS.muscle;
+}
+
+// Ajay trains for muscle gain, Aishu for fat loss and fitness. Anyone else follows their profile goal.
+const FIXED_PLAN = { ajay: "muscle", aishu: "fit" };
+export function planForUser(user, profile) {
+  const key = FIXED_PLAN[String(user || "").toLowerCase()];
+  return key ? PLANS[key] : planFor(profile);
+}
+
+// Which workout the calendar schedules for a date ("YYYY-MM-DD"); null on Sunday.
+export function dayForDate(dateStr) {
+  const [y, m, d] = String(dateStr).split("-").map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return WEEK[wd];
 }
 
 // Next day in the rotation. Old "A"/"B" entries (or nothing) start at Day 1.

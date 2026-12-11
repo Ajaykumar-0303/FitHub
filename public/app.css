@@ -212,3 +212,16 @@ nav.tabs button.on .ti { filter: none; }
   .bodymap.lg .fig { height: 140px; }
   .bodymap.sm .fig { height: 76px; }
 }
+
+/* calendar plan extras */
+.ex.optional { border-top-style: dashed; }
+.badge { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: #f2f3f9; color: var(--muted); margin-left: 6px; vertical-align: middle; }
+.badge.fin { background: #e8f7ee; color: #15803d; }
+.setno.opt, .sets .opt-label { color: var(--muted); font-style: italic; }
+.sets input.optin { border-style: dashed; background: #fbfbfe; }
+.stretch { border-top: 4px solid #0ea5e9; }
+.stretch summary { cursor: pointer; font-weight: 800; font-size: 16px; }
+.stretch ol { margin: 10px 0 4px; padding-left: 22px; }
+.stretch li { margin: 6px 0; font-size: 14px; }
+.stretch li span { color: var(--muted); }
+.row.between { justify-content: space-between; }
