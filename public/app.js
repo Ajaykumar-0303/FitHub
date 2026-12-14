@@ -43,10 +43,10 @@
   function showMain() { $("#login").hidden = true; $("#main").hidden = false; const h = (location.hash || "").slice(1); go(TITLES[h] ? h : "today"); }
   $("#loginForm").addEventListener("submit", async (e) => {
     e.preventDefault(); msg("#loginMsg", "");
-    try { const d = await api("/api/login", { method: "POST", body: { user: $("#who").value, password: $("#pw").value } }); $("#pw").value = ""; setUser(d.user); showMain(); api("/api/session").then((s) => { $("#statsLink").hidden = !s.stats; }).catch(() => {}); }
+    try { const d = await api("/api/login", { method: "POST", body: { user: $("#who").value, password: $("#pw").value } }); $("#pw").value = ""; setUser(d.user); showMain(); }
     catch (err) { msg("#loginMsg", err.message); }
   });
-  $("#logoutBtn").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); setUser(null); $("#statsLink").hidden = true; showLogin(); });
+  $("#logoutBtn").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); setUser(null); showLogin(); });
 
   // ---------- TODAY ----------
   ["#ciEnergy", "#ciMood", "#ciStress"].forEach((id) => { const s = $(id); s.appendChild(el("option", null, "–")).value = ""; for (let i = 1; i <= 5; i++) { const o = el("option", null, String(i)); o.value = i; s.appendChild(o); } });
@@ -504,7 +504,6 @@
   api("/api/session").then((s) => {
     if (!s.configured) { showLogin(); msg("#loginMsg", "Almost ready: add a PASSWORD_<NAME> secret in Cloudflare, then reload."); return; }
     if (s.user) { setUser(s.user); showMain(); warm(); } else showLogin();
-    const sl = $("#statsLink"); if (sl) sl.hidden = !s.stats;
   }).catch(() => showLogin());
 })();
 

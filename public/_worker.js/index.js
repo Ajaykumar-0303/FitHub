@@ -26,6 +26,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS site_visits (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, day TEXT NOT NULL, site TEXT, kind TEXT, path TEXT,
      tag TEXT, ref TEXT, country TEXT, region TEXT, city TEXT, org TEXT, device TEXT, os TEXT, browser TEXT, visitor TEXT, bot INTEGER DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS site_visits_day ON site_visits (day)`,
+  `CREATE TABLE IF NOT EXISTS stats_login_fail (ts INTEGER NOT NULL)`,
 ];
 let schemaReady = null;
 const ensureSchema = (env) => (schemaReady ||= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => { schemaReady = null; throw e; }));
@@ -155,7 +156,7 @@ async function api(request, env, path) {
   if (path === "/api/logout" && method === "POST") return json({ ok: true }, 200, { "set-cookie": cookie("", 0) });
   if (path === "/api/session") {
     const user = await sessionUser(request, env);
-    return json({ user, configured: Object.keys(users(env)).length > 0, stats: !!user && user === statsUser(env) });
+    return json({ user, configured: Object.keys(users(env)).length > 0 });
   }
   const user = await sessionUser(request, env);
   if (!user) return bad("Please log in.", 401);
@@ -307,12 +308,6 @@ async function api(request, env, path) {
   }
   if (path === "/api/coach" && method === "DELETE") { await run(env, "DELETE FROM coach WHERE user = ?", user); return json({ ok: true }); }
 
-  // portfolio visitors (only for the site owner)
-  if (path === "/api/visits" && method === "GET") {
-    if (user !== statsUser(env)) return bad("Not allowed.", 403);
-    return json(await visitStats(env, q.get("bots") === "1", q.get("tag")));
-  }
-
   // backup of this person's data
   if (path === "/api/export") {
     const out = { user, exported: new Date().toISOString() };
@@ -324,7 +319,6 @@ async function api(request, env, path) {
 }
 
 // ---------- portfolio visit log ----------
-const statsUser = (env) => String(env.STATS_USER || "ajay").toLowerCase();
 const clip = (v, n) => (v == null || v === "" ? null : String(v).replace(/[\u0000-\u001f]/g, "").slice(0, n));
 
 async function saveVisit(env, v) {
@@ -357,11 +351,39 @@ async function visitStats(env, bots, tag) {
   return { today, days, totals, tags, refs, cities, countries, orgs, devices, browsers, recent, allTags };
 }
 
-// The default export is an RPC entrypoint: the portfolio calls env.FITHUB.track(...) over its
-// service binding. That method can't be reached from the web, only from your own Cloudflare apps.
+// The default export is an RPC entrypoint. The portfolio (ajaykumar.is-a.dev) calls these methods over
+// its FITHUB service binding: track() logs a visit, visitStats() feeds the private /stats page, and
+// statsLogin()/statsSession() check the FitHub login for it. None of them can be reached from the web.
 export default class FitHub extends WorkerEntrypoint {
   async track(v) {
     try { await saveVisit(this.env, v || {}); return true; } catch (e) { console.log("track error", String(e)); return false; }
+  }
+  async visitStats(opts) {
+    await ensureSchema(this.env);
+    const tag = opts && typeof opts.tag === "string" && /^[a-z0-9_-]{1,40}$/.test(opts.tag) ? opts.tag : null;
+    return visitStats(this.env, !!(opts && opts.bots), tag);
+  }
+  // /stats login uses the FitHub login; only the site owner (STATS_USER, default "ajay") is allowed.
+  async statsLogin(name, password) {
+    const env = this.env; await ensureSchema(env);
+    const r = await first(env, "SELECT COUNT(*) AS n FROM stats_login_fail WHERE ts > ?", Date.now() - 3600000);
+    if (r && r.n >= 10) return { error: "Too many wrong tries. Wait an hour and try again." };
+    const user = String(name || "").trim().toLowerCase();
+    const pw = users(env)[user];
+    const ok = !!pw && user === String(env.STATS_USER || "ajay").toLowerCase() && (await sameText(String(password || ""), pw));
+    if (!ok) {
+      await run(env, "INSERT INTO stats_login_fail (ts) VALUES (?)", Date.now());
+      await run(env, "DELETE FROM stats_login_fail WHERE ts < ?", Date.now() - 86400000);
+      return { error: "Wrong name or password (only the site owner can open this page)." };
+    }
+    const exp = Date.now() + 30 * 86400000;
+    return { token: `${user}.${exp}.${await hmac(pw, "stats." + user + "." + exp)}` };
+  }
+  async statsSession(token) {
+    const [user, exp, sig] = String(token || "").split(".");
+    const pw = users(this.env)[user];
+    if (!pw || !exp || !sig || Number(exp) < Date.now() || user !== String(this.env.STATS_USER || "ajay").toLowerCase()) return false;
+    return sameText(sig, await hmac(pw, "stats." + user + "." + exp));
   }
   async fetch(request) {
     const env = this.env;
