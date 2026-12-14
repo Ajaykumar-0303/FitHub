@@ -3,6 +3,7 @@
 // Users: each person has a secret named PASSWORD_<NAME> in Cloudflare (e.g. PASSWORD_AJAY).
 // The name after PASSWORD_ is their login name; all their data is kept separate.
 
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { planForUser, dayForDate } from "./plan.js";
 import { coachReply, estimateMeal, workoutTips } from "./ai.js";
 
@@ -22,6 +23,9 @@ const SCHEMA = [
      stress INTEGER, note TEXT, PRIMARY KEY (user, date))`,
   `CREATE TABLE IF NOT EXISTS coach (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, ts TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS login_fail (ts INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS site_visits (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, day TEXT NOT NULL, site TEXT, kind TEXT, path TEXT,
+     tag TEXT, ref TEXT, country TEXT, region TEXT, city TEXT, org TEXT, device TEXT, os TEXT, browser TEXT, visitor TEXT, bot INTEGER DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS site_visits_day ON site_visits (day)`,
 ];
 let schemaReady = null;
 const ensureSchema = (env) => (schemaReady ||= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => { schemaReady = null; throw e; }));
@@ -151,7 +155,7 @@ async function api(request, env, path) {
   if (path === "/api/logout" && method === "POST") return json({ ok: true }, 200, { "set-cookie": cookie("", 0) });
   if (path === "/api/session") {
     const user = await sessionUser(request, env);
-    return json({ user, configured: Object.keys(users(env)).length > 0 });
+    return json({ user, configured: Object.keys(users(env)).length > 0, stats: !!user && user === statsUser(env) });
   }
   const user = await sessionUser(request, env);
   if (!user) return bad("Please log in.", 401);
@@ -303,6 +307,12 @@ async function api(request, env, path) {
   }
   if (path === "/api/coach" && method === "DELETE") { await run(env, "DELETE FROM coach WHERE user = ?", user); return json({ ok: true }); }
 
+  // portfolio visitors (only for the site owner)
+  if (path === "/api/visits" && method === "GET") {
+    if (user !== statsUser(env)) return bad("Not allowed.", 403);
+    return json(await visitStats(env, q.get("bots") === "1", q.get("tag")));
+  }
+
   // backup of this person's data
   if (path === "/api/export") {
     const out = { user, exported: new Date().toISOString() };
@@ -313,8 +323,48 @@ async function api(request, env, path) {
   return bad("Not found.", 404);
 }
 
-export default {
-  async fetch(request, env) {
+// ---------- portfolio visit log ----------
+const statsUser = (env) => String(env.STATS_USER || "ajay").toLowerCase();
+const clip = (v, n) => (v == null || v === "" ? null : String(v).replace(/[\u0000-\u001f]/g, "").slice(0, n));
+
+async function saveVisit(env, v) {
+  await ensureSchema(env);
+  const ts = new Date().toISOString();
+  const day = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const tag = clip(v.tag, 40); const safeTag = tag && /^[a-z0-9_-]+$/i.test(tag) ? tag.toLowerCase() : null;
+  await run(env, `INSERT INTO site_visits (ts, day, site, kind, path, tag, ref, country, region, city, org, device, os, browser, visitor, bot)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ts, day, clip(v.site, 60), v.kind === "resume" ? "resume" : "view", clip(v.path, 120), safeTag, clip(v.ref, 80), clip(v.country, 4), clip(v.region, 60),
+    clip(v.city, 60), clip(v.org, 80), clip(v.device, 12), clip(v.os, 20), clip(v.browser, 24), clip(v.visitor, 16), v.bot ? 1 : 0);
+  if (Math.random() < 0.02) await run(env, "DELETE FROM site_visits WHERE day < date('now', '-400 days')");
+}
+
+async function visitStats(env, bots, tag) {
+  const w = "WHERE day >= date('now', '+330 minutes', '-29 days')" + (bots ? "" : " AND bot = 0") + (tag ? " AND tag = ?" : "");
+  const b = tag ? [tag] : [];
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const top = (col, n = 8) => all(env, `SELECT COALESCE(${col}, '') AS k, COUNT(*) AS n, COUNT(DISTINCT visitor) AS u FROM site_visits ${w} AND kind = 'view' GROUP BY 1 ORDER BY n DESC LIMIT ${n}`, ...b);
+  const [days, totals, tags, refs, cities, countries, orgs, devices, browsers, recent, allTags] = await Promise.all([
+    all(env, `SELECT day, SUM(kind = 'view') AS views, COUNT(DISTINCT CASE WHEN kind = 'view' THEN visitor END) AS visitors, SUM(kind = 'resume') AS resume FROM site_visits ${w} GROUP BY day ORDER BY day`, ...b),
+    first(env, `SELECT SUM(kind = 'view') AS views, SUM(kind = 'resume') AS resume,
+       SUM(kind = 'view' AND day = ?) AS today, COUNT(DISTINCT CASE WHEN kind = 'view' AND day = ? THEN visitor END) AS today_u,
+       SUM(kind = 'view' AND day >= date(?, '-6 days')) AS week, COUNT(DISTINCT CASE WHEN kind = 'view' AND day >= date(?, '-6 days') THEN visitor END) AS week_u
+       FROM site_visits ${w}`, today, today, today, today, ...b),
+    top("tag"), top("ref"), top("city || ', ' || country"), top("country"), top("org"), top("device || ' · ' || os"), top("browser"),
+    all(env, `SELECT ts, kind, path, tag, ref, city, region, country, org, device, os, browser, bot FROM site_visits ${w} ORDER BY id DESC LIMIT 100`, ...b),
+    all(env, "SELECT tag, COUNT(*) AS n, MAX(ts) AS last FROM site_visits WHERE tag IS NOT NULL AND bot = 0 GROUP BY tag ORDER BY last DESC LIMIT 50"),
+  ]);
+  return { today, days, totals, tags, refs, cities, countries, orgs, devices, browsers, recent, allTags };
+}
+
+// The default export is an RPC entrypoint: the portfolio calls env.FITHUB.track(...) over its
+// service binding. That method can't be reached from the web, only from your own Cloudflare apps.
+export default class FitHub extends WorkerEntrypoint {
+  async track(v) {
+    try { await saveVisit(this.env, v || {}); return true; } catch (e) { console.log("track error", String(e)); return false; }
+  }
+  async fetch(request) {
+    const env = this.env;
     const url = new URL(request.url);
     if (url.pathname.startsWith("/_worker.js") || url.pathname.startsWith("/_routes.json") || url.pathname.startsWith("/.assetsignore")) return new Response("Not found", { status: 404 });
     if (url.pathname.startsWith("/api/")) {
@@ -322,5 +372,5 @@ export default {
       catch (e) { console.log("api error", String((e && e.stack) || e)); return bad("Server error.", 500); }
     }
     return env.ASSETS.fetch(request);
-  },
-};
+  }
+}
