@@ -55,6 +55,52 @@
     bar.style.width = pct + "%"; bar.classList.toggle("over", !!target && val > target * 1.1);
     txt.textContent = target ? `${fmt(val)} / ${fmt(target)} ${unit}` : `${fmt(val)} ${unit}`;
   }
+
+  // ---------- calories burned (estimate: MET x body weight x time) ----------
+  const CARDIO_MET = { "Incline treadmill walk": 6.5, "Cycling": 7, "Cross-trainer": 5.5 };
+  const bodyKg = () => cache.bw || 70;
+  const restMin = (r) => { const m = String(r || "").match(/([\d.]+)(?:-([\d.]+))?\s*(min|s)\b/); if (!m) return 1; const v = (+m[1] + (m[2] ? +m[2] : +m[1])) / 2; return m[3] === "s" ? v / 60 : v; };
+  const firstNum = (t) => { const m = String(t || "").match(/([\d.]+)(?:-([\d.]+))?/); return m ? (+m[1] + (m[2] ? +m[2] : +m[1])) / 2 : 0; };
+  // kcal for `n` sets of a strength exercise, or `n` minutes of cardio
+  function burnOf(ex, n) {
+    if (!ex || !n) return 0;
+    if (CARDIO_MET[ex.exercise]) return CARDIO_MET[ex.exercise] * bodyKg() * (n / 60);
+    return 5 * bodyKg() * (n * (0.75 + restMin(ex.rest))) / 60;
+  }
+  const findEx = (name) => { const P = cache.plan && cache.plan.plan; if (!P) return null; for (const k of P.order || []) { const x = P.days[k].find((y) => y.exercise === name); if (x) return x; } return null; };
+  const r5 = (v) => Math.round(v / 5) * 5;
+  function plannedBurn(day) { const P = cache.plan && cache.plan.plan; if (!P || !P.days[day]) return 0; return P.days[day].filter((x) => !x.optional && !x.finisher).reduce((a, x) => a + burnOf(x, x.sets), 0); }
+  // burn of the sets saved in workouts on a date
+  function savedBurn(date) {
+    let tot = 0;
+    (cache.hist || []).filter((w) => w.date === date).forEach((w) => {
+      const by = {}; w.sets.forEach((x) => { (by[x.exercise] = by[x.exercise] || []).push(x); });
+      Object.entries(by).forEach(([name, ss]) => { const ex = findEx(name); if (!ex) return; tot += burnOf(ex, CARDIO_MET[name] ? ss.reduce((a, x) => a + (+x.reps || 0), 0) : ss.length); });
+    });
+    return tot;
+  }
+  // live estimate from the boxes on the Workout screen (includes what is already saved)
+  function updateBurn() {
+    const box = $("#burnCard"); if (!box || !cache.day || !cache.plan) return;
+    let tot = 0, done = 0, all = 0;
+    $$("#exList .ex").forEach((d) => {
+      const ex = findEx(d.dataset.ex); const rs = $$(".r", d);
+      const n = CARDIO_MET[d.dataset.ex] ? rs.reduce((a, r) => a + (+r.value || 0), 0) : rs.filter((r) => r.value !== "").length;
+      const k = burnOf(ex, n); tot += k;
+      const chip = $(".exburn", d); if (chip) chip.textContent = k ? "🔥 ~" + r5(k) + " kcal" : "";
+      if (ex && !ex.optional) { all++; if (n) done++; }
+    });
+    const plan = plannedBurn(cache.day);
+    box.hidden = false;
+    $("#burnNow").textContent = r5(tot); $("#burnPlan").textContent = r5(plan) || "–";
+    $("#burnBar").style.width = plan ? Math.min(100, (tot / plan) * 100) + "%" : "0%";
+    $("#burnSaved").textContent = all ? `${done} of ${all} exercises logged` : "";
+    $("#burnNote").textContent = `Estimate for ${fmt(bodyKg())} kg body weight. It updates as you fill in sets and keeps your saved sets. Add the optional exercises and treadmill to burn more.`;
+  }
+  function toast(t) {
+    let b = $("#toast"); if (!b) { b = el("div"); b.id = "toast"; document.body.appendChild(b); }
+    b.textContent = t; b.className = "show"; clearTimeout(b._t); b._t = setTimeout(() => (b.className = ""), 3500);
+  }
   // ---------- date strip in the header (tap a day to open that day's workout) ----------
   function renderStrip() {
     const box = $("#dateStrip"); if (!box) return; clear(box);
@@ -136,6 +182,36 @@
     sessionStorage.setItem("fh_water_sent", JSON.stringify([...sent]));
   }, 60000);
 
+  function renderSummary(d, t) {
+    const today = d.today || istToday(), P = cache.plan.plan, key = P.oneoff && P.oneoff.date === today ? "oneoff" : P.week[dayOfWeek(today)];
+    const burned = savedBurn(today), planned = key ? plannedBurn(key) : 0;
+    $("#sumDate").textContent = niceDate(today);
+    $("#sumEaten").textContent = fmt(d.todayFood.kcal); $("#sumEatenT").textContent = t.kcal ? fmt(t.kcal) : "–";
+    $("#sumBurn").textContent = r5(burned); $("#sumBurnT").textContent = key ? r5(planned) : "rest day";
+    const [ty, tm, td] = today.split("-").map(Number), tb = Date.UTC(ty, tm - 1, td), mon = new Date(tb - ((new Date(tb).getUTCDay() + 6) % 7) * 86400000).toISOString().slice(0, 10);
+    $("#sumWk").textContent = new Set((d.workouts || []).filter((w) => w.date >= mon && w.date <= today).map((w) => w.date)).size;
+    const r = $("#burnReminder");
+    if (!key) r.textContent = "Rest day: a light walk is enough. Recovery builds muscle.";
+    else if (!burned) r.textContent = `Reminder: today's ${P.labels[key].split(" · ")[1]} workout burns about ${r5(planned)} kcal. Log your sets as you go.`;
+    else if (burned < planned * 0.9) r.textContent = `You have burned about ${r5(burned)} of ${r5(planned)} kcal. Keep going!`;
+    else r.textContent = `Workout done: about ${r5(burned)} kcal burned. Great work! Eat protein to recover.`;
+    $("#kcalLeft").textContent = t.kcal ? (d.todayFood.kcal > t.kcal ? fmt(d.todayFood.kcal - t.kcal) + " kcal over" : fmt(t.kcal - d.todayFood.kcal) + " kcal left") + (burned ? ` · burned ~${r5(burned)}` : "") : "Set up your profile for a target";
+  }
+  // this week's workouts with how much of each day you have logged
+  function renderActive(d) {
+    const box = $("#activeList"); clear(box); const P = cache.plan.plan, today = d.today || istToday();
+    const [y, m, dd] = today.split("-").map(Number), base = Date.UTC(y, m - 1, dd), monday = base - ((new Date(base).getUTCDay() + 6) % 7) * 86400000;
+    for (let i = 0; i < 6; i++) {
+      const ds = new Date(monday + i * 86400000).toISOString().slice(0, 10), key = P.week[i + 1], mains = P.days[key].filter((x) => !x.optional && !x.finisher);
+      const w = (cache.hist || []).find((x) => x.date === ds && x.day === key);
+      const logged = w ? mains.filter((x) => w.sets.some((s) => s.exercise === x.exercise)).length : 0, pct = Math.round((logged / mains.length) * 100);
+      const row = el("button", "arow k-" + P.kind[key]); row.type = "button";
+      const l = el("div", "atext"); l.appendChild(el("b", null, `${P.weekdays[i + 1]} · ${P.labels[key].split(" · ")[1]}`));
+      l.appendChild(el("span", "muted small", pct >= 100 ? "Completed ✓" : pct ? `${pct}% completed` : ds > today ? "Upcoming" : "Not started"));
+      const tr = el("div", "track"); const f = el("div", "fill"); f.style.width = pct + "%"; tr.appendChild(f); l.appendChild(tr);
+      row.appendChild(l); row.onclick = () => { cache.pendingDate = ds; go("workout"); }; box.appendChild(row);
+    }
+  }
   loaders.today = async function () {
     const d = await api("/api/today");
     $("#setupHint").hidden = !!d.targets;
@@ -145,7 +221,9 @@
     $("#kcalBig").textContent = fmt(d.todayFood.kcal); $("#kcalTarget").textContent = t.kcal ? fmt(t.kcal) + " kcal" : "–";
     $("#kcalLeft").textContent = t.kcal ? (d.todayFood.kcal > t.kcal ? fmt(d.todayFood.kcal - t.kcal) + " kcal over" : fmt(t.kcal - d.todayFood.kcal) + " kcal left") : "Set up your profile for a target";
     setBar($("#protBar"), $("#protTxt"), d.todayFood.protein, t.protein, "g");
-    $("#macroTxt").textContent = t.kcal ? `Carbs ${fmt(d.todayFood.carbs)}/${t.carbs} g · Fat ${fmt(d.todayFood.fat)}/${t.fat} g · Water goal ~${t.water_l} L` : "";
+    setBar($("#carbBar"), $("#carbTxt"), d.todayFood.carbs, t.carbs, "g"); setBar($("#fatBar"), $("#fatTxt"), d.todayFood.fat, t.fat, "g");
+    if (d.weights && d.weights[0]) cache.bw = d.weights[0].weight_kg;
+    $("#macroTxt").textContent = t.kcal ? `Water goal about ${t.water_l} L today.` : "";
     renderWeek(d); renderWater(t);
     const plan = await api("/api/plan"); cache.plan = plan;
     const P = plan.plan, kind = P.kind[d.next];
@@ -154,6 +232,8 @@
     $("#nextDay").textContent = d.restToday ? `Rest day today · ${wdName}: ${P.labels[d.next].split(" · ")[1]}` : `${wdName} · ${P.labels[d.next]}`;
     $("#nextList").textContent = (d.todayFood.workout ? "✓ Done today – great job! " : "") + (d.restToday ? "Next up: " : "") + P.days[d.next].filter((x) => !x.finisher).map((x) => x.exercise).join(" · ");
     const nm = $("#nextMap"); clear(nm); nm.appendChild(BodyMap.render(BodyMap.merge(P.days[d.next].map((x) => x.targets)), KCOL[kind], "md"));
+    const hh = await api("/api/workouts").catch(() => null); if (hh) cache.hist = hh.workouts;
+    renderSummary(d, t); renderActive(d);
     const w = d.weights[0];
     $("#weightTxt").textContent = w ? `Last: ${w.weight_kg} kg (${niceDate(w.date)})` + (d.weights[1] ? `, ${(w.weight_kg - d.weights[d.weights.length - 1].weight_kg >= 0 ? "+" : "")}${fmt(w.weight_kg - d.weights[d.weights.length - 1].weight_kg, 1)} kg over ${d.weights.length} logs` : "") : "Weigh yourself in the morning, before food.";
     if (d.checkin && d.checkin.date === d.today) { $("#ciSleep").value = d.checkin.sleep_h ?? ""; $("#ciEnergy").value = d.checkin.energy ?? ""; $("#ciMood").value = d.checkin.mood ?? ""; $("#ciStress").value = d.checkin.stress ?? ""; $("#ciNote").value = d.checkin.note || ""; }
@@ -307,6 +387,7 @@
       info.appendChild(h3);
       const pills = el("div", "pills");
       pills.appendChild(el("span", "pill strong", `${ex.sets} × ${ex.reps}`));
+      pills.appendChild(el("span", "pill exburn", ""));
       if (ex.rest && ex.rest !== "–") pills.appendChild(el("span", "pill", "⏱ " + ex.rest));
       info.appendChild(pills);
       const names = ex.targets.p.map((m) => BodyMap.NAMES[m]).join(" · ");
@@ -355,8 +436,9 @@
       const sr = el("div", "exsaverow"); sr.appendChild(sb); sr.appendChild(sm); d.appendChild(sr);
       box.appendChild(d);
     });
-    prefillSaved();
+    prefillSaved(); updateBurn();
   }
+  $("#exList").addEventListener("input", updateBurn);
   // Fill in sets that were already saved for this date and day, and mark those exercises as saved.
   function prefillSaved() {
     const date = $("#woDate").value || istToday();
@@ -383,6 +465,7 @@
     try {
       await api("/api/workouts", { method: "POST", body: { day: cache.day, sets, note: $("#woNote").value, date: $("#woDate").value || undefined } });
       out.textContent = "✓ Saved " + sets.length + " set" + (sets.length > 1 ? "s" : ""); out.className = "exmsg ok"; btn.disabled = false;
+      updateBurn(); toast("🔥 Saved. About " + $("#burnNow").textContent + " kcal burned in this workout so far.");
       refreshHistory(); return true;
     } catch (e) { out.textContent = e.message; out.className = "exmsg err"; btn.disabled = false; return false; }
   }
@@ -429,6 +512,7 @@
       }
     } catch (_) {}
     const histP = api("/api/workouts").catch(() => null);
+    api("/api/today").then((t) => { if (t.weights && t.weights[0]) { cache.bw = t.weights[0].weight_kg; updateBurn(); } }).catch(() => {});
     const before = shown ? JSON.stringify([cache.plan.plan, cache.plan.last]) : null;
     try { const fresh = await api("/api/plan"); localStorage.setItem(pkey, JSON.stringify(fresh)); if (before !== null && JSON.stringify([fresh.plan, fresh.last]) === before) { cache.plan.next = fresh.next; cache.plan.restToday = fresh.restToday; } else cache.plan = fresh; }
     catch (e) {
