@@ -457,3 +457,8 @@ nav.tabs button.on { background: var(--soft); color: var(--forest); }
 .reminder { background: #fff1ea; color: #b4532a; }
 .burncard { border-left-color: #ff9770; }
 #toast { background: #4b3a9b; }
+
+.loggedcard { border-left: 6px solid var(--brand); }
+.lg-title { font-weight: 800; color: var(--forest); margin: 10px 0 4px; font-size: 14px; }
+.lg-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.lg-row span { color: var(--muted); text-align: right; }

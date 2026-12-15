@@ -345,7 +345,7 @@
     $("#heroFocus").textContent = "Recovery is when your muscles grow. Sleep well, eat enough protein and take a light walk. Monday is " + P.labels[P.week[1]].split(" · ")[1] + " day.";
     clear($("#heroChips")); clear($("#heroMap"));
     clear($("#exList"));
-    $("#saveCard").hidden = true; showTips(null);
+    $("#saveCard").hidden = true; showTips(null); $("#loggedCard").hidden = true;
   }
   // What to type in the kg box for each kind of exercise.
   function weightHint(ex) {
@@ -447,6 +447,29 @@
   }
   $("#exList").addEventListener("input", updateBurn);
   // Fill in sets that were already saved for this date and day, and mark those exercises as saved.
+  // Which workout to show for a date: the one you logged that day, otherwise the calendar's.
+  function dayForDateKey(date) {
+    const PP = cache.plan.plan, saved = (cache.hist || []).find((w) => w.date === date && PP.days[w.day] && w.sets.length);
+    if (saved) return saved.day;
+    return PP.oneoff && PP.oneoff.date === date ? "oneoff" : PP.week[dayOfWeek(date)];
+  }
+  // Everything logged on the chosen date, for each workout
+  function renderLogged(date) {
+    const box = $("#loggedCard"); if (!box) return; clear(box);
+    const ws = (cache.hist || []).filter((w) => w.date === date && w.sets.length), P = cache.plan && cache.plan.plan;
+    box.hidden = !ws.length; if (!ws.length) return;
+    box.appendChild(el("h2", null, "✅ Logged on " + niceDate(date)));
+    ws.forEach((w) => {
+      box.appendChild(el("div", "lg-title", (P.labels && P.labels[w.day] ? P.labels[w.day].split(" · ")[1] + " workout" : "Workout")));
+      const by = new Map(); w.sets.forEach((x) => { if (!by.has(x.exercise)) by.set(x.exercise, []); by.get(x.exercise).push(x); });
+      by.forEach((ss, name) => {
+        const cardio = CARDIO_MET[name], row = el("div", "lg-row"); row.appendChild(el("b", null, name));
+        const lbl = ss.map((x) => cardio ? x.reps + " min" : (x.weight2_kg != null && x.weight2_kg !== x.weight_kg ? `L${x.weight_kg ?? 0}/R${x.weight2_kg}` : `${x.weight_kg ?? 0} kg`) + " × " + x.reps).join("  ·  ");
+        row.appendChild(el("span", null, lbl)); box.appendChild(row);
+      });
+    });
+    box.appendChild(el("p", "muted small", "About " + r5(savedBurn(date)) + " kcal burned. Change a set below and tap Save to update it."));
+  }
   function prefillSaved() {
     const date = $("#woDate").value || istToday();
     const ws = (cache.hist || []).filter((x) => x.date === date);
@@ -456,7 +479,7 @@
       mine.forEach((x) => { const i = x.set_no - 1; if (rs[i] && rs[i].value === "") { rs[i].value = x.reps; wi[i].value = x.weight_kg || ""; if (w2s[i]) w2s[i].value = x.weight2_kg != null && x.weight2_kg !== x.weight_kg ? x.weight2_kg : ""; } });
       const m = $(".exmsg", d); if (m) { m.textContent = "✓ Saved"; m.className = "exmsg ok"; }
     });
-    updateBurn(); offerMove(date);
+    updateBurn(); offerMove(date); renderLogged(date);
   }
   // A workout of this day saved under a neighbouring date (an old date bug)? Offer to move it here.
   function offerMove(date) {
@@ -491,7 +514,7 @@
     } catch (e) { out.textContent = e.message; out.className = "exmsg err"; btn.disabled = false; return false; }
   }
   async function refreshHistory() {
-    const h = await api("/api/workouts").catch(() => null); if (h) { cache.hist = h.workouts; renderHistory(h); }
+    const h = await api("/api/workouts").catch(() => null); if (h) { cache.hist = h.workouts; renderHistory(h); renderLogged($("#woDate").value || istToday()); }
   }
   function renderEquip() {
     const box = $("#equipList"); if (!box || box.children.length) return;
@@ -543,7 +566,9 @@
     const keep = cache.day; // don't jump away if you already picked a day while it refreshed
     if (!shown || before !== JSON.stringify([cache.plan.plan, cache.plan.last])) { draw(); if (keep && cache.plan.plan.days[keep] && keep !== cache.day) renderDay(keep); }
     hist = await histP; if (!hist) { $("#woHistory").textContent = "Couldn't load history."; return; }
-    cache.hist = hist.workouts; renderHistory(hist); prefillSaved(); cache.pendingDate = null;
+    cache.hist = hist.workouts; renderHistory(hist);
+    { const k = cache.plan.plan.days && dayForDateKey($("#woDate").value || istToday()); if (k && k !== cache.day && cache.plan.plan.days[k] && (cache.hist || []).some((w) => w.date === ($("#woDate").value || istToday()) && w.day === k)) renderDay(k); }
+    prefillSaved(); cache.pendingDate = null;
   };
   function renderHistory(h) {
     const box = $("#woHistory"); clear(box);
@@ -563,8 +588,8 @@
   }
   $("#woDate").addEventListener("change", () => {
     if (!cache.plan || !$("#woDate").value) return;
-    const PP = cache.plan.plan;
-    const key = PP.oneoff && PP.oneoff.date === $("#woDate").value ? "oneoff" : PP.week[dayOfWeek($("#woDate").value)];
+    let key;
+    key = dayForDateKey($("#woDate").value);
     key ? renderDay(key) : renderRest();
   });
   function confirmDel() { return window.confirm("Delete this entry?"); }
