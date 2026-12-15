@@ -46,12 +46,22 @@
       <!-- TODAY -->
       <section class="screen" data-screen="today">
         <div id="setupHint" class="card warn" hidden>Set up your profile (⚙ top right) so FitHub can work out your calorie and protein targets.</div>
+        <div class="card sumcard">
+          <div class="row between"><h2>Today's summary</h2><span class="muted small" id="sumDate"></span></div>
+          <div class="stat"><div><div class="big" id="sumEaten">0</div><div class="muted small">Calories eaten</div></div><div class="tgt"><b id="sumEatenT">–</b><span>kcal target</span></div></div>
+          <div class="stat"><div><div class="big" id="sumBurn">0</div><div class="muted small">Calories burned (workout estimate)</div></div><div class="tgt"><b id="sumBurnT">–</b><span>kcal planned today</span></div></div>
+          <div class="stat"><div><div class="big" id="sumWk">0</div><div class="muted small">Workouts this week</div></div><div class="tgt"><b>6</b><span>workout target</span></div></div>
+          <p class="reminder" id="burnReminder"></p>
+          <button class="big" data-go="coach">Chat with your coach</button>
+        </div>
         <div class="card">
           <h2>Today's food</h2>
           <div class="kring"><div class="ring" id="kcalRing" style="--p:0"><div class="ringin"><b id="kcalBig">0</b><span>kcal eaten</span></div></div>
             <div class="kside"><div class="muted small">Target</div><b class="kbig" id="kcalTarget">–</b><div class="muted small" id="kcalLeft"></div></div></div>
           <div class="bar"><div class="bar-label"><span>Calories</span><span id="kcalTxt">–</span></div><div class="track"><div class="fill" id="kcalBar"></div></div></div>
           <div class="bar"><div class="bar-label"><span>Protein</span><span id="protTxt">–</span></div><div class="track"><div class="fill alt" id="protBar"></div></div></div>
+          <div class="bar"><div class="bar-label"><span>Carbs</span><span id="carbTxt">–</span></div><div class="track"><div class="fill alt2" id="carbBar"></div></div></div>
+          <div class="bar"><div class="bar-label"><span>Fat</span><span id="fatTxt">–</span></div><div class="track"><div class="fill alt3" id="fatBar"></div></div></div>
           <p class="muted small" id="macroTxt"></p>
           <div class="row"><input id="quickMeal" placeholder="What did you eat? e.g. 2 dosa, sambar, 1 egg omelette"><button id="quickMealBtn">Add</button></div>
           <div id="quickEstimate"></div>
@@ -59,6 +69,10 @@
         <div class="card" id="weekCard">
           <div class="row between"><h2>This week</h2><span class="muted small" id="weekTxt"></span></div>
           <div class="weekdots" id="weekDots"></div>
+        </div>
+        <div class="card" id="activeCard">
+          <h2>This week's workouts</h2>
+          <div id="activeList" class="alist"></div>
         </div>
         <div class="card water" id="waterCard">
           <div class="row between"><h2>💧 Water</h2><span class="muted small" id="waterTxt">–</span></div>
@@ -109,6 +123,12 @@
             <div class="mchips" id="heroChips"></div>
           </div>
           <div id="heroMap"></div>
+        </div>
+        <div class="card burncard" id="burnCard" hidden>
+          <div class="row between"><h2>🔥 Calories burned</h2><span class="muted small" id="burnSaved"></span></div>
+          <div class="burnrow"><div><div class="big" id="burnNow">0</div><div class="muted small">kcal so far (estimate)</div></div><div class="tgt"><b id="burnPlan">–</b><span>kcal planned</span></div></div>
+          <div class="track"><div class="fill" id="burnBar"></div></div>
+          <p class="muted small" id="burnNote"></p>
         </div>
         <details class="card plancard"><summary><span id="planName">Plan</span><span class="muted small">How this plan works</span></summary><p class="small" id="planInfo"></p></details>
         <div class="card tipscard" id="tipsCard" hidden>
