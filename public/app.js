@@ -38,7 +38,7 @@
   $("#profileBtn").addEventListener("click", () => go("profile"));
 
   // ---------- login ----------
-  function setUser(u) { cache.user = u; $("#whoami").textContent = u ? "Logged in as " + u.charAt(0).toUpperCase() + u.slice(1) : ""; }
+  function setUser(u) { cache.user = u; $("#whoami").textContent = u ? "Hi, " + u.charAt(0).toUpperCase() + u.slice(1) : ""; $("#avatar").textContent = u ? u.charAt(0).toUpperCase() : "A"; renderStrip(); }
   function showLogin() { $("#login").hidden = false; $("#main").hidden = true; }
   function showMain() { $("#login").hidden = true; $("#main").hidden = false; const h = (location.hash || "").slice(1); go(TITLES[h] ? h : "today"); }
   $("#loginForm").addEventListener("submit", async (e) => {
@@ -55,6 +55,19 @@
     bar.style.width = pct + "%"; bar.classList.toggle("over", !!target && val > target * 1.1);
     txt.textContent = target ? `${fmt(val)} / ${fmt(target)} ${unit}` : `${fmt(val)} ${unit}`;
   }
+  // ---------- date strip in the header (tap a day to open that day's workout) ----------
+  function renderStrip() {
+    const box = $("#dateStrip"); if (!box) return; clear(box);
+    const today = istToday(), [y, m, dd] = today.split("-").map(Number), base = Date.UTC(y, m - 1, dd);
+    const monday = base - ((new Date(base).getUTCDay() + 6) % 7) * 86400000, done = cache.done || new Set();
+    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((lab, i) => {
+      const dt = new Date(monday + i * 86400000), ds = dt.toISOString().slice(0, 10);
+      const b = el("button", "ds" + (ds === today ? " on" : "") + (done.has(ds) ? " done" : "")); b.type = "button";
+      b.appendChild(el("span", null, lab)); b.appendChild(el("b", null, String(dt.getUTCDate()))); b.setAttribute("aria-label", lab + " " + dt.getUTCDate());
+      b.onclick = () => { cache.pendingDate = ds; go("workout"); };
+      box.appendChild(b);
+    });
+  }
   // ---------- week strip ----------
   function renderWeek(d) {
     const box = $("#weekDots"); clear(box);
@@ -63,7 +76,7 @@
     const base = Date.UTC(y, m - 1, dd);
     const wd = new Date(base).getUTCDay(); // 0 = Sunday
     const monday = base - ((wd + 6) % 7) * 86400000;
-    const done = new Set((d.workouts || []).map((w) => w.date));
+    const done = new Set((d.workouts || []).map((w) => w.date)); cache.done = done; renderStrip();
     let n = 0;
     ["M", "T", "W", "T", "F", "S", "S"].forEach((lab, i) => {
       const ds = new Date(monday + i * 86400000).toISOString().slice(0, 10);
@@ -128,6 +141,9 @@
     $("#setupHint").hidden = !!d.targets;
     const t = d.targets || {};
     setBar($("#kcalBar"), $("#kcalTxt"), d.todayFood.kcal, t.kcal, "kcal");
+    $("#kcalRing").style.setProperty("--p", t.kcal ? Math.min(100, (d.todayFood.kcal / t.kcal) * 100) : 0);
+    $("#kcalBig").textContent = fmt(d.todayFood.kcal); $("#kcalTarget").textContent = t.kcal ? fmt(t.kcal) + " kcal" : "–";
+    $("#kcalLeft").textContent = t.kcal ? (d.todayFood.kcal > t.kcal ? fmt(d.todayFood.kcal - t.kcal) + " kcal over" : fmt(t.kcal - d.todayFood.kcal) + " kcal left") : "Set up your profile for a target";
     setBar($("#protBar"), $("#protTxt"), d.todayFood.protein, t.protein, "g");
     $("#macroTxt").textContent = t.kcal ? `Carbs ${fmt(d.todayFood.carbs)}/${t.carbs} g · Fat ${fmt(d.todayFood.fat)}/${t.fat} g · Water goal ~${t.water_l} L` : "";
     renderWeek(d); renderWater(t);
@@ -403,6 +419,7 @@
       $("#planInfo").textContent = `${P.schedule} ${P.warmup} ${P.progression} ${P.extra}`;
       $("#woDate").value = istToday();
       renderPicker(); cache.plan.restToday ? renderRest() : renderDay(cache.plan.next); shown = true;
+      if (cache.pendingDate) { $("#woDate").value = cache.pendingDate; $("#woDate").dispatchEvent(new Event("change")); }
     };
     try {
       const saved = JSON.parse(localStorage.getItem(pkey) || "null");
@@ -421,7 +438,7 @@
     const keep = cache.day; // don't jump away if you already picked a day while it refreshed
     if (!shown || before !== JSON.stringify([cache.plan.plan, cache.plan.last])) { draw(); if (keep && cache.plan.plan.days[keep] && keep !== cache.day) renderDay(keep); }
     hist = await histP; if (!hist) { $("#woHistory").textContent = "Couldn't load history."; return; }
-    cache.hist = hist.workouts; renderHistory(hist); prefillSaved();
+    cache.hist = hist.workouts; renderHistory(hist); prefillSaved(); cache.pendingDate = null;
   };
   function renderHistory(h) {
     const box = $("#woHistory"); clear(box);
