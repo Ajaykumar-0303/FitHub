@@ -228,6 +228,20 @@ async function api(request, env, path) {
     ]);
     return json({ ok: true, id: w.id });
   }
+  if (path.startsWith("/api/workouts/") && method === "PATCH") {
+    // move a workout to another date (for entries saved under the wrong day)
+    const id = idOf(path); if (!id) return bad("Bad id.");
+    if (!isDate(body.date)) return bad("Pick a valid date.");
+    const own = await first(env, "SELECT id, day FROM workouts WHERE id = ? AND user = ?", id, user); if (!own) return bad("Not found.", 404);
+    const same = await first(env, "SELECT id FROM workouts WHERE user = ? AND date = ? AND day IS ? AND id <> ? ORDER BY id LIMIT 1", user, body.date, own.day, id);
+    if (same) await env.DB.batch([
+      env.DB.prepare("DELETE FROM sets WHERE workout_id = ? AND exercise IN (SELECT exercise FROM sets WHERE workout_id = ?)").bind(same.id, id),
+      env.DB.prepare("UPDATE sets SET workout_id = ? WHERE workout_id = ?").bind(same.id, id),
+      env.DB.prepare("DELETE FROM workouts WHERE id = ? AND user = ?").bind(id, user),
+    ]);
+    else await env.DB.prepare("UPDATE workouts SET date = ? WHERE id = ? AND user = ?").bind(body.date, id, user).run();
+    return json({ ok: true });
+  }
   if (path.startsWith("/api/workouts/") && method === "DELETE") {
     const id = idOf(path); if (!id) return bad("Bad id.");
     const own = await first(env, "SELECT id FROM workouts WHERE id = ? AND user = ?", id, user); if (!own) return bad("Not found.", 404);

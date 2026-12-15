@@ -449,13 +449,27 @@
   // Fill in sets that were already saved for this date and day, and mark those exercises as saved.
   function prefillSaved() {
     const date = $("#woDate").value || istToday();
-    const w = (cache.hist || []).find((x) => x.date === date && x.day === cache.day); if (!w) return;
+    const ws = (cache.hist || []).filter((x) => x.date === date);
     $$("#exList .ex").forEach((d) => {
-      const mine = w.sets.filter((x) => x.exercise === d.dataset.ex); if (!mine.length) return;
-      const ws = $$(".w", d), w2s = $$(".w2", d), rs = $$(".r", d);
-      mine.forEach((x) => { const i = x.set_no - 1; if (rs[i]) { rs[i].value = x.reps; ws[i].value = x.weight_kg || ""; if (w2s[i]) w2s[i].value = x.weight2_kg != null && x.weight2_kg !== x.weight_kg ? x.weight2_kg : ""; } });
+      const mine = ws.flatMap((w) => w.sets).filter((x) => x.exercise === d.dataset.ex); if (!mine.length) return;
+      const wi = $$(".w", d), w2s = $$(".w2", d), rs = $$(".r", d);
+      mine.forEach((x) => { const i = x.set_no - 1; if (rs[i] && rs[i].value === "") { rs[i].value = x.reps; wi[i].value = x.weight_kg || ""; if (w2s[i]) w2s[i].value = x.weight2_kg != null && x.weight2_kg !== x.weight_kg ? x.weight2_kg : ""; } });
       const m = $(".exmsg", d); if (m) { m.textContent = "✓ Saved"; m.className = "exmsg ok"; }
     });
+    updateBurn(); offerMove(date);
+  }
+  // A workout of this day saved under a neighbouring date (an old date bug)? Offer to move it here.
+  function offerMove(date) {
+    const old = $("#moveBanner"); if (old) old.remove();
+    if (!cache.day || !cache.hist || cache.hist.some((w) => w.date === date)) return;
+    const next = new Date(new Date(date + "T00:00:00Z").getTime() + 86400000).toISOString().slice(0, 10);
+    const w = cache.hist.find((x) => x.date === next && x.day === cache.day && x.sets.length); if (!w) return;
+    const card = el("div", "card movecard"); card.id = "moveBanner";
+    card.appendChild(el("b", null, `A ${cache.plan.plan.labels[cache.day].split(" · ")[1]} workout is saved under ${niceDate(w.date)}.`));
+    card.appendChild(el("p", "small muted", `Your phone says today is ${niceDate(date)}. Move it here so your sets show up?`));
+    const b = el("button", null, `Move to ${niceDate(date)}`);
+    b.onclick = async () => { b.disabled = true; try { await api("/api/workouts/" + w.id, { method: "PATCH", body: { date } }); await refreshHistory(); prefillSaved(); toast("Moved to " + niceDate(date)); } catch (e) { b.disabled = false; alert(e.message); } };
+    card.appendChild(b); $("#exList").parentNode.insertBefore(card, $("#exList"));
   }
   async function saveSets(cards, btn, out) {
     const sets = [];
