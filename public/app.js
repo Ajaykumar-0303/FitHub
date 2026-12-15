@@ -244,6 +244,19 @@
     clear($("#exList"));
     $("#saveCard").hidden = true; showTips(null);
   }
+  // What to type in the kg box for each kind of exercise.
+  function weightHint(ex) {
+    const n = ex.exercise;
+    if (ex.finisher) return "";
+    if (/^(Plank|Dead bug|Hanging knee raise|Incline push-up|Glute bridge)$/.test(n)) return "Bodyweight exercise: leave kg empty (add a number only if you hold extra weight).";
+    if (n === "Assisted pull-up") return "kg = the assistance on the stack. Less assistance = harder.";
+    if (n === "One-arm dumbbell row") return "kg = the dumbbell in your working hand.";
+    if (/^(Goblet squat|Overhead dumbbell triceps extension)$/.test(n)) return "kg = the one dumbbell you hold with both hands.";
+    if (/dumbbell|^Hammer curl$|^Reverse lunge$|^Bulgarian split squat$/i.test(n)) return "kg = ONE dumbbell (each hand). Two 10 kg dumbbells = type 10.";
+    if (/^(Barbell|Incline barbell|Smith machine|Romanian deadlift)/.test(n)) return "kg = total on the bar: plates plus the bar.";
+    if (/^(Leg press|Hack squat|T-bar row|Plate-loaded)/.test(n)) return "kg = the plates you load (not the machine's own weight).";
+    return "kg = the weight on the pin (stack) or the cable setting.";
+  }
   function renderDay(day) {
     cache.day = day;
     const P = cache.plan.plan, kind = P.kind[day], col = KCOL[kind], exs = P.days[day];
@@ -304,17 +317,19 @@
       }
       d.appendChild(how);
       const v = el("a", "video", "▶ Watch demo video"); v.href = yt(ex.video); v.target = "_blank"; v.rel = "noopener noreferrer"; d.appendChild(v);
-      if (last) d.appendChild(el("div", "lastp", `Last time: ${last.weight ?? 0} kg × ${last.reps} (${niceDate(last.date)})`));
-      const g = el("div", "sets"); g.appendChild(el("span", null, "")); g.appendChild(el("span", null, "kg")); g.appendChild(el("span", null, /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : "reps"));
+      if (last) d.appendChild(el("div", "lastp", ex.finisher ? `Last time: ${last.reps} min (${niceDate(last.date)})` : `Last time: ${last.weight ?? 0} kg × ${last.reps} (${niceDate(last.date)})`));
+      const g = el("div", "sets" + (ex.finisher ? " cardio" : "")); g.appendChild(el("span", null, "")); if (!ex.finisher) g.appendChild(el("span", null, "kg")); g.appendChild(el("span", null, /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : "reps"));
       const rows = ex.sets + (ex.optSet ? 1 : 0);
       for (let i = 1; i <= rows; i++) {
         const isOpt = ex.optSet && i === rows;
         g.appendChild(el("span", "setno" + (isOpt ? " opt" : ""), isOpt ? "Set " + i + " (optional)" : "Set " + i));
         const w = el("input"); w.type = "number"; w.step = "0.5"; w.inputMode = "decimal"; w.placeholder = last && last.weight ? String(last.weight) : "kg"; w.className = "w" + (isOpt ? " optin" : ""); w.setAttribute("aria-label", `${ex.exercise} set ${i} weight`);
         const r = el("input"); r.type = "number"; r.inputMode = "numeric"; r.placeholder = /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : ex.reps.split(/[- ]/)[0]; r.className = "r" + (isOpt ? " optin" : ""); r.setAttribute("aria-label", `${ex.exercise} set ${i} reps`);
+        if (ex.finisher) w.hidden = true;
         g.appendChild(w); g.appendChild(r);
       }
       d.appendChild(g);
+      const wh = weightHint(ex); if (wh) d.appendChild(el("p", "whint", "ℹ️ " + wh));
       const sb = el("button", "secondary exsave", "Save this exercise"); const sm = el("span", "exmsg");
       sb.onclick = () => saveSets([d], sb, sm);
       const sr = el("div", "exsaverow"); sr.appendChild(sb); sr.appendChild(sm); d.appendChild(sr);
@@ -337,7 +352,7 @@
     const sets = [];
     cards.forEach((d) => {
       const ws = $$(".w", d), rs = $$(".r", d);
-      rs.forEach((r, i) => { if (r.value !== "") sets.push({ exercise: d.dataset.ex, set_no: i + 1, reps: r.value, weight_kg: ws[i].value || ws[i].placeholder.replace("kg", "") || 0 }); });
+      rs.forEach((r, i) => { if (r.value !== "") sets.push({ exercise: d.dataset.ex, set_no: i + 1, reps: r.value, weight_kg: ws[i].hidden ? 0 : (ws[i].value || ws[i].placeholder.replace("kg", "") || 0) }); });
     });
     if (!sets.length) { out.textContent = "Enter reps for at least one set."; out.className = "exmsg err"; return false; }
     btn.disabled = true; out.textContent = "Saving…"; out.className = "exmsg";
