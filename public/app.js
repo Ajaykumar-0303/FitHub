@@ -292,7 +292,7 @@
       const eq = EX_PICS[ex.exercise];
       if (eq) {
         const em = el("div", "machine"); em.appendChild(el("span", "mlabel", "At your gym:"));
-        eq.forEach((q) => { const a = el("a", "mpic"); a.href = "/equipment/" + q.pic + ".jpg"; a.target = "_blank"; a.rel = "noopener"; const im = el("img"); im.src = "/equipment/" + q.pic + ".jpg"; im.alt = q.name; im.loading = "lazy"; a.appendChild(im); a.appendChild(el("span", null, q.name)); em.appendChild(a); });
+        eq.forEach((q) => { const a = el("a", "mpic"); a.href = "equipment/" + q.pic + ".jpg"; a.target = "_blank"; a.rel = "noopener"; const im = el("img"); im.src = "equipment/" + q.pic + ".jpg"; im.alt = q.name; im.loading = "lazy"; a.appendChild(im); a.appendChild(el("span", null, q.name)); em.appendChild(a); });
         d.appendChild(em);
       }
       const how = el("details", "how"); how.appendChild(el("summary", null, "How to do it"));
@@ -354,7 +354,7 @@
       box.appendChild(el("h3", "eqgroup", g.group));
       g.items.forEach((it) => {
         const c = el("div", "eqitem"); const pics = el("div", "eqpics");
-        it.pics.forEach((n) => { const a = el("a"); a.href = "/equipment/" + n + ".jpg"; a.target = "_blank"; a.rel = "noopener"; const im = el("img"); im.src = "/equipment/" + n + ".jpg"; im.alt = it.name; im.loading = "lazy"; a.appendChild(im); pics.appendChild(a); });
+        it.pics.forEach((n) => { const a = el("a"); a.href = "equipment/" + n + ".jpg"; a.target = "_blank"; a.rel = "noopener"; const im = el("img"); im.src = "equipment/" + n + ".jpg"; im.alt = it.name; im.loading = "lazy"; a.appendChild(im); pics.appendChild(a); });
         c.appendChild(pics); const t = el("div", "eqtext"); t.appendChild(el("b", null, it.name)); t.appendChild(el("div", "muted small", it.note));
         if (it.use.length) t.appendChild(el("div", "small", "Used for: " + it.use.join(", ")));
         c.appendChild(t); box.appendChild(c);
