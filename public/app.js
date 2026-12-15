@@ -6,13 +6,13 @@
   const clear = (n) => { while (n.firstChild) n.removeChild(n.firstChild); };
   const r0 = (n) => Math.round(Number(n) || 0);
   const fmt = (n, d) => (n == null || n === "" || isNaN(n) ? "–" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: d || 0 }));
-  const istToday = () => new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000).toISOString().slice(0, 10);
+  const istToday = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; // the phone's own date
   const dayOfWeek = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).getDay(); };
   const niceDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short" }); };
   function msg(id, text, ok) { const m = $(id); m.textContent = text || ""; m.className = "msg " + (text ? (ok ? "ok" : "err") : ""); }
 
   async function api(path, opts) {
-    const o = Object.assign({ headers: {} }, opts || {});
+    const o = Object.assign({ headers: {} }, opts || {}); o.headers["x-client-date"] = istToday();
     if (o.body && typeof o.body !== "string") { o.body = JSON.stringify(o.body); o.headers["content-type"] = "application/json"; }
     const res = await fetch(path.replace(/^\//, ""), o); // relative, so the app also works under /fithub/
     const data = await res.json().catch(() => ({}));
@@ -102,17 +102,24 @@
     b.textContent = t; b.className = "show"; clearTimeout(b._t); b._t = setTimeout(() => (b.className = ""), 3500);
   }
   // ---------- date strip in the header (tap a day to open that day's workout) ----------
+  const weekStart = () => { const t = istToday(), [y, m, d] = t.split("-").map(Number), base = Date.UTC(y, m - 1, d); return base - ((new Date(base).getUTCDay() + 6) % 7) * 86400000 + (cache.weekOffset || 0) * 7 * 86400000; };
+  const weekLabel = () => { const mon = weekStart(), sun = mon + 6 * 86400000, f = (t) => niceDate(new Date(t).toISOString().slice(0, 10)); return (cache.weekOffset || 0) === 0 ? "This week" : (cache.weekOffset === -1 ? "Last week" : f(mon) + " – " + f(sun)); };
   function renderStrip() {
     const box = $("#dateStrip"); if (!box) return; clear(box);
-    const today = istToday(), [y, m, dd] = today.split("-").map(Number), base = Date.UTC(y, m - 1, dd);
-    const monday = base - ((new Date(base).getUTCDay() + 6) % 7) * 86400000, done = cache.done || new Set();
+    const today = istToday(), monday = weekStart(), done = new Set([...(cache.done || []), ...(cache.hist || []).map((w) => w.date)]);
+    const nav = el("div", "weeknav");
+    const prev = el("button", "wnb", "‹"); prev.type = "button"; prev.setAttribute("aria-label", "Previous week"); prev.onclick = () => { cache.weekOffset = (cache.weekOffset || 0) - 1; renderStrip(); if (cache.plan && cache.today) renderActive(cache.today); };
+    const next = el("button", "wnb", "›"); next.type = "button"; next.setAttribute("aria-label", "Next week"); next.disabled = (cache.weekOffset || 0) >= 0; next.onclick = () => { cache.weekOffset = Math.min(0, (cache.weekOffset || 0) + 1); renderStrip(); if (cache.plan && cache.today) renderActive(cache.today); };
+    nav.appendChild(prev); nav.appendChild(el("span", "wlabel", weekLabel() + (cache.weekOffset ? " · tap a day to log it" : ""))); nav.appendChild(next); box.appendChild(nav);
+    const grid = el("div", "dsgrid");
     ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((lab, i) => {
       const dt = new Date(monday + i * 86400000), ds = dt.toISOString().slice(0, 10);
-      const b = el("button", "ds" + (ds === today ? " on" : "") + (done.has(ds) ? " done" : "")); b.type = "button";
+      const b = el("button", "ds" + (ds === today ? " on" : "") + (done.has(ds) ? " done" : "") + (ds > today ? " future" : "")); b.type = "button";
       b.appendChild(el("span", null, lab)); b.appendChild(el("b", null, String(dt.getUTCDate()))); b.setAttribute("aria-label", lab + " " + dt.getUTCDate());
-      b.onclick = () => { cache.pendingDate = ds; go("workout"); };
-      box.appendChild(b);
+      b.onclick = () => { if (ds > today) return; cache.pendingDate = ds; go("workout"); };
+      grid.appendChild(b);
     });
+    box.appendChild(grid);
   }
   // ---------- week strip ----------
   function renderWeek(d) {
@@ -199,17 +206,17 @@
   }
   // this week's workouts with how much of each day you have logged
   function renderActive(d) {
-    const box = $("#activeList"); clear(box); const P = cache.plan.plan, today = d.today || istToday();
-    const [y, m, dd] = today.split("-").map(Number), base = Date.UTC(y, m - 1, dd), monday = base - ((new Date(base).getUTCDay() + 6) % 7) * 86400000;
+    cache.today = d; const box = $("#activeList"); clear(box); const P = cache.plan.plan, today = istToday(), monday = weekStart();
+    $("#activeTitle").textContent = weekLabel() + "'s workouts";
     for (let i = 0; i < 6; i++) {
       const ds = new Date(monday + i * 86400000).toISOString().slice(0, 10), key = P.week[i + 1], mains = P.days[key].filter((x) => !x.optional && !x.finisher);
       const w = (cache.hist || []).find((x) => x.date === ds && x.day === key);
       const logged = w ? mains.filter((x) => w.sets.some((s) => s.exercise === x.exercise)).length : 0, pct = Math.round((logged / mains.length) * 100);
       const row = el("button", "arow k-" + P.kind[key]); row.type = "button";
       const l = el("div", "atext"); l.appendChild(el("b", null, `${P.weekdays[i + 1]} · ${P.labels[key].split(" · ")[1]}`));
-      l.appendChild(el("span", "muted small", pct >= 100 ? "Completed ✓" : pct ? `${pct}% completed` : ds > today ? "Upcoming" : "Not started"));
+      l.appendChild(el("span", "muted small", pct >= 100 ? "Completed ✓" : pct ? `${pct}% completed` : ds > today ? "Upcoming" : "Not logged · tap to log it"));
       const tr = el("div", "track"); const f = el("div", "fill"); f.style.width = pct + "%"; tr.appendChild(f); l.appendChild(tr);
-      row.appendChild(l); row.onclick = () => { cache.pendingDate = ds; go("workout"); }; box.appendChild(row);
+      row.appendChild(l); row.onclick = () => { if (ds > today) return; cache.pendingDate = ds; go("workout"); }; box.appendChild(row);
     }
   }
   loaders.today = async function () {
@@ -361,7 +368,7 @@
     $("#saveCard").hidden = false;
     $$("#dayPicker .dchip").forEach((b) => { const on = b.dataset.day === day; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); });
     $("#dayHero").className = "hero k-" + kind;
-    $("#heroDay").textContent = wdOf(P, day) + " · " + P.labels[day].split(" · ")[0] + (day === todayKey() ? " · today" : "");
+    { const dd = $("#woDate").value || istToday(); $("#heroDay").textContent = wdOf(P, day) + " " + niceDate(dd) + " · " + P.labels[day].split(" · ")[0] + (dd === istToday() ? " · today" : ""); }
     $("#heroTitle").textContent = KNAME[kind] + " day";
     $("#heroFocus").textContent = P.focus[day] + ` · ${exs.filter((x) => !x.finisher && !x.optional).length} exercises + optional + walk`;
     const all = BodyMap.merge(exs.map((x) => x.targets));
