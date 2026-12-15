@@ -256,3 +256,76 @@ body.demo-b .demo img + img { opacity: 1; }
 .tips { white-space: pre-wrap; line-height: 1.5; }
 .tipscard { border-left: 4px solid var(--brand); }
 button.secondary { background: #f2f3f9; color: var(--brand); box-shadow: none; }
+
+/* per-exercise save, machine photos, equipment guide */
+.exsaverow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.exsave { padding: 8px 14px; font-size: 14px; }
+.exmsg { font-size: 13px; color: var(--muted, #667); }
+.exmsg.ok { color: #1a8f4a; font-weight: 700; } .exmsg.err { color: #c0392b; }
+.machine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.mlabel { font-size: 12px; font-weight: 700; color: #667; }
+.mpic { display: flex; align-items: center; gap: 6px; background: #f2f3f9; border-radius: 12px; padding: 4px 10px 4px 4px; text-decoration: none; color: inherit; font-size: 12px; }
+.mpic img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; }
+.eqgroup { margin: 16px 0 6px; }
+.eqitem { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid #eceef7; }
+.eqpics { display: flex; gap: 6px; flex-shrink: 0; }
+.eqpics img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; display: block; }
+.eqtext { min-width: 0; }
+
+/* ===== modern look (glass, soft depth, dark mode) ===== */
+:root { --r: 24px; --shadow: 0 1px 1px rgba(23, 26, 44, .03), 0 10px 30px -8px rgba(80, 50, 160, .16); --glass: rgba(255, 255, 255, .72); --glass-line: rgba(255, 255, 255, .6); --field: #f6f6fc; --chip: #f1f2f9; --soft: #f1edff; }
+body { background: radial-gradient(700px 360px at 0% -80px, rgba(124, 58, 237, .16), transparent 70%), radial-gradient(600px 340px at 100% -60px, rgba(236, 72, 153, .13), transparent 70%), var(--bg); font-feature-settings: "tnum" 1, "cv11" 1; }
+h1, h2, h3 { letter-spacing: -.025em; }
+.card { border: 1px solid var(--glass-line); animation: rise .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+button, .button { border-radius: 999px; padding: 12px 20px; letter-spacing: -.01em; background-size: 140% 100%; transition: transform .12s, box-shadow .2s, filter .2s; box-shadow: 0 8px 20px -6px rgba(124, 58, 237, .5), inset 0 1px 0 rgba(255, 255, 255, .25); }
+button:hover { filter: brightness(1.06); transform: translateY(-1px); }
+button:active { transform: scale(.97); }
+button.secondary { background: var(--soft); box-shadow: none; }
+button.light { box-shadow: var(--shadow); }
+input, select, textarea { border-radius: 14px; background: var(--field); border-color: transparent; }
+input:focus, select:focus, textarea:focus { border-color: var(--brand); background: var(--card); }
+header.top { backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5); background: linear-gradient(var(--bg) 55%, transparent); }
+nav.tabs { background: var(--glass) !important; backdrop-filter: blur(22px) saturate(1.8); -webkit-backdrop-filter: blur(22px) saturate(1.8); border: 1px solid var(--glass-line); box-shadow: 0 12px 40px -10px rgba(40, 20, 100, .35); }
+.tabs button { background: transparent; box-shadow: none; color: var(--muted); border-radius: 18px; }
+nav.tabs button.on { background: var(--soft); color: var(--brand); }
+.hero { border: 1px solid var(--glass-line); box-shadow: 0 18px 40px -16px color-mix(in srgb, var(--k, #7c3aed) 45%, transparent), var(--shadow); }
+.hero h2 { font-size: 32px; letter-spacing: -.035em; }
+.ex .num { background: var(--k); color: #fff; border-radius: 50%; width: 28px; height: 28px; box-shadow: 0 6px 14px -4px color-mix(in srgb, var(--k) 60%, transparent); }
+.pill { background: var(--chip); backdrop-filter: blur(6px); }
+.sets input { background: var(--field); border-radius: 14px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.sets input:not(:placeholder-shown) { background: color-mix(in srgb, var(--k, #7c3aed) 9%, var(--card)); border-color: color-mix(in srgb, var(--k, #7c3aed) 40%, transparent); }
+.demo, .mpic, .eqpics img { box-shadow: 0 6px 18px -8px rgba(30, 20, 80, .35); }
+.demo { border-radius: 18px; }
+.exmsg.ok { background: #e8f7ee; padding: 3px 10px; border-radius: 99px; }
+.dchip { border-radius: 18px; backdrop-filter: blur(8px); }
+details > summary { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } button:hover { transform: none; } }
+
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0e0f1a; --card: #181a2b; --text: #eef0ff; --muted: #9aa0c3; --line: #2a2d45; --push-bg: #3a1722; --pull-bg: #14233f; --legs-bg: #3a2a10; --body-base: #2a2d45; --body-muscle: #3a3e5c;
+    --shadow: 0 1px 1px rgba(0, 0, 0, .3), 0 12px 32px -10px rgba(0, 0, 0, .6); --glass: rgba(24, 26, 43, .72); --glass-line: rgba(255, 255, 255, .07); --field: #20233a; --chip: #23263f; --soft: rgba(124, 58, 237, .22); color-scheme: dark; }
+  body { background: radial-gradient(700px 360px at 0% -80px, rgba(124, 58, 237, .28), transparent 70%), radial-gradient(600px 340px at 100% -60px, rgba(236, 72, 153, .18), transparent 70%), var(--bg); }
+  button.light { background: #23263f; color: var(--text); }
+  button.icon { background: #23263f; color: var(--text); }
+  .card.warn { background: #3a2f12; border-color: #5c4a1a; }
+  .hero { background: var(--card); }
+  .demo, .skeleton, .sk-card { background: #23263f; }
+  .skeleton, .sk-card { background: linear-gradient(100deg, #1c1f33 30%, #2a2e48 50%, #1c1f33 70%); background-size: 240% 100%; }
+  .dchip.rest { background: #23263f; }
+  .badge { background: #23263f; } .badge.fin { background: #12361f; color: #6ee7a0; }
+  .exmsg.ok { background: #12361f; color: #6ee7a0; }
+  .eqitem { border-color: var(--line); }
+  nav.tabs { background: var(--glass) !important; }
+  nav.tabs button.on { background: var(--soft); color: #c4a6ff; }
+  .how, .item, .targets { background: #1f2238; }
+  .item button, .mchip, .dchip, .seg button.on, .suggest button { background: #23263f; }
+  .seg { background: #1f2238; } .track { background: #2a2d45; }
+  .pill, .mpic, .wd i { background: #23263f; }
+  button.secondary, .chips button { background: rgba(124, 58, 237, .22); }
+  .sets input.optin, input:focus, select:focus, textarea:focus { background: #20233a; }
+  .avoid { background: #3a2312; color: #fdba74; }
+  .bubble.assistant { background: #23263f; }
+  .slot { background: #10283a; border-color: #1e4a6b; color: #7dd3fc; } .slot.due { background: #3a2c0c; border-color: #b45309; color: #fcd34d; }
+  .eqitem, .item { border-color: var(--line); }
+}

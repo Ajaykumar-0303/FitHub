@@ -29,12 +29,20 @@ const STRETCHES = [
 // One optional extra exercise at the end of each day (before the walk).
 const OPTIONAL = {
   muscle: {
-    legs1: ["Hip thrust", 2, "10-12", "90 s"], push1: ["Pec deck fly", 2, "12-15", "60 s"], pull1: ["Reverse pec deck", 2, "12-15", "60 s"],
-    push2: ["Triceps rope pushdown", 2, "12-15", "60 s"], pull2: ["Hammer curl", 2, "10-12", "60 s"], legs2: ["Standing calf raise", 2, "12-15", "60 s"],
+    legs1: [["Hip thrust", 2, "10-12", "90 s"], ["Back extension", 2, "12-15", "60 s"]],
+    push1: [["Pec deck fly", 2, "12-15", "60 s"], ["Cable crossover", 2, "12-15", "60 s"]],
+    pull1: [["Reverse pec deck", 2, "12-15", "60 s"], ["Low cable row", 2, "10-12", "60 s"]],
+    push2: [["Pec deck fly", 2, "12-15", "60 s"], ["Triceps rope pushdown", 2, "12-15", "60 s"]],
+    pull2: [["Hammer curl", 2, "10-12", "60 s"], ["Face pull", 2, "12-15", "60 s"]],
+    legs2: [["Bulgarian split squat", 2, "8-10 per leg", "90 s"], ["Glute kickback machine", 2, "12-15 per leg", "60 s"]],
   },
   fit: {
-    legs1: ["Hip thrust", 2, "10-12", "90 s"], push1: ["Pec deck fly", 2, "12-15", "60 s"], pull1: ["Hammer curl", 2, "12-15", "60 s"],
-    push2: ["Triceps rope pushdown", 2, "12-15", "60 s"], pull2: ["Face pull", 2, "12-15", "60 s"], legs2: ["Standing calf raise", 2, "12-15", "60 s"],
+    legs1: [["Hip thrust", 2, "10-12", "90 s"], ["Glute kickback machine", 2, "12-15 per leg", "60 s"]],
+    push1: [["Pec deck fly", 2, "12-15", "60 s"], ["Cable lateral raise", 2, "12-15", "60 s"]],
+    pull1: [["Hammer curl", 2, "12-15", "60 s"], ["Reverse pec deck", 2, "12-15", "60 s"]],
+    push2: [["Triceps rope pushdown", 2, "12-15", "60 s"], ["Incline push-up", 2, "8-12", "60 s"]],
+    pull2: [["Face pull", 2, "12-15", "60 s"], ["Dumbbell bicep curl", 2, "12-15", "60 s"]],
+    legs2: [["Standing calf raise", 2, "12-15", "60 s"], ["Glute bridge", 2, "12-15", "60 s"]],
   },
 };
 // Demo pictures (start and end position) from the public-domain Free Exercise DB.
@@ -52,6 +60,9 @@ const DEMO = {
   "Reverse lunge": "Dumbbell_Rear_Lunge", "Leg extension": "Leg_Extensions", "Romanian deadlift": "Romanian_Deadlift", "Dumbbell Romanian deadlift": "Stiff-Legged_Dumbbell_Deadlift",
   "Lying leg curl": "Lying_Leg_Curls", "Seated leg curl": "Seated_Leg_Curl", "Hip thrust": "Barbell_Hip_Thrust", "Glute bridge": "Barbell_Glute_Bridge",
   "Standing calf raise": "Standing_Calf_Raises", "Seated calf raise": "Seated_Calf_Raise", "Hanging knee raise": "Hanging_Leg_Raise", "Plank": "Plank", "Dead bug": "Dead_Bug",
+  "Smith machine squat": "Smith_Machine_Squat", "T-bar row": "T-Bar_Row_with_Handle", "Hack squat": "Hack_Squat", "Plate-loaded chest press": "Leverage_Chest_Press",
+  "Incline barbell press": "Barbell_Incline_Bench_Press_-_Medium_Grip", "Smith machine shoulder press": "Smith_Machine_Overhead_Shoulder_Press", "Low cable row": "Seated_Cable_Rows",
+  "Preacher curl": "Preacher_Curl", "Back extension": "Hyperextensions_Back_Extensions", "Glute kickback machine": "Glute_Kickback", "Cable crossover": "Cable_Crossover",
   "Incline treadmill walk": "Walking_Treadmill", "Cycling": "Bicycling_Stationary", "Cross-trainer": "Elliptical_Trainer",
 };
 
@@ -110,6 +121,17 @@ export const GUIDE = {
   "Hanging knee raise": { muscles: "Abs", steps: ["Hang from a bar (or use a captain's chair).", "Bring your knees up towards your chest, curling your hips.", "Lower slowly without swinging."], avoid: "Swinging your legs for momentum." },
   "Plank": { muscles: "Core", steps: ["Forearms on the floor, elbows under shoulders.", "Body straight from head to heels, squeeze glutes and stomach.", "Hold and breathe normally."], avoid: "Hips sagging or piking up." },
   "Dead bug": { muscles: "Core", steps: ["Lie on your back, arms up, knees bent at 90° in the air.", "Lower the opposite arm and leg slowly, lower back pressed into the floor.", "Return and switch sides."], avoid: "Lower back lifting off the floor." },
+  "Smith machine squat": { muscles: "Quads, glutes", steps: ["Set the bar at shoulder height. Stand with feet a little in front of the bar, bar on your upper back.", "Unhook, sit down and back until thighs are about parallel.", "Push through your whole foot to stand, then re-hook the bar."], avoid: "Feet directly under the bar (strains the knees) and rounding your back." },
+  "T-bar row": { muscles: "Mid back, lats, rear shoulders", steps: ["Stand on the foot platform, chest on the pad, hold the handles.", "Pull the handles towards your lower ribs, squeezing your shoulder blades.", "Lower slowly until arms are straight."], avoid: "Jerking the weight with your hips or shrugging your shoulders." },
+  "Hack squat": { muscles: "Quads, glutes", steps: ["Back and shoulders flat on the pad, feet shoulder width on the platform.", "Release the safety, lower until knees are about 90° or a bit deeper.", "Push through your whole foot without locking your knees."], avoid: "Heels lifting or knees caving in. Keep your hips on the seat." },
+  "Plate-loaded chest press": { muscles: "Chest, front shoulders, triceps", steps: ["Adjust the seat so the handles are at mid-chest.", "Push forward until arms are almost straight.", "Return slowly until you feel a light chest stretch."], avoid: "Shoulders rolling forward and loading too many plates too soon." },
+  "Incline barbell press": { muscles: "Upper chest, front shoulders, triceps", steps: ["Lie on the incline bench with eyes under the bar, feet flat.", "Lower the bar slowly to your upper chest.", "Press up until arms are straight."], avoid: "Bouncing the bar. Use the safety pins or a spotter." },
+  "Smith machine shoulder press": { muscles: "Shoulders, triceps", steps: ["Sit on an upright bench so the bar is at chin height.", "Press straight up until arms are almost straight.", "Lower slowly to chin height."], avoid: "Arching your back or locking your elbows hard." },
+  "Low cable row": { muscles: "Mid back, lats, biceps", steps: ["Low pulley with a handle, sit or kneel tall, slight bend in knees.", "Pull the handle to your stomach, squeezing shoulder blades.", "Let your arms go forward slowly without rounding."], avoid: "Rocking your body back and forth." },
+  "Preacher curl": { muscles: "Biceps", steps: ["Sit with your upper arms flat on the pad, armpits at the top.", "Curl up without lifting your elbows.", "Lower slowly until arms are almost straight."], avoid: "Dropping the weight at the bottom, which strains the elbow." },
+  "Back extension": { muscles: "Lower back, glutes, hamstrings", steps: ["Hips on the pad, feet hooked, arms crossed on your chest.", "Lower your upper body with a straight back.", "Raise until your body is in a straight line."], avoid: "Over-arching at the top. Stop when your body is straight." },
+  "Glute kickback machine": { muscles: "Glutes", steps: ["Stand or lean on the machine with one foot on the pad.", "Push your leg back and up, squeezing your glute.", "Return slowly. Finish all reps, then switch legs."], avoid: "Arching your lower back to get the leg higher." },
+  "Cable crossover": { muscles: "Chest", steps: ["Handles at shoulder height or higher, one step forward, slight bend in elbows.", "Bring your hands together in front of your chest in a hugging arc.", "Open slowly until you feel a stretch."], avoid: "Pulling down with your arms. It is a hug, not a press." },
   "Incline treadmill walk": { muscles: "Cardio, legs", steps: ["Set incline 6-10%, speed 4.5-5.5 km/h.", "Walk without holding the rails.", "You should be able to talk, but not sing."], avoid: "Holding the handrails, which cuts the work." },
   "Cycling": { muscles: "Cardio, legs", steps: ["Set the seat so your knee is slightly bent at the bottom.", "Steady moderate pace for the whole time.", "Breathing harder, but you can still talk."], avoid: "Seat too low, which strains the knees." },
   "Cross-trainer": { muscles: "Cardio, full body", steps: ["Stand tall, hold the moving handles.", "Push and pull with arms while legs stride.", "Moderate steady pace."], avoid: "Leaning on the handles." },
@@ -159,6 +181,17 @@ export const TARGETS = {
   "Hanging knee raise": { p: ["abs"], s: ["forearms"] },
   "Plank": { p: ["abs"], s: ["shoulders", "glutes"] },
   "Dead bug": { p: ["abs"], s: [] },
+  "Smith machine squat": { p: ["quads", "glutes"], s: ["hamstrings", "abs"] },
+  "T-bar row": { p: ["midback", "lats"], s: ["reardelts", "biceps", "lowerback"] },
+  "Hack squat": { p: ["quads", "glutes"], s: ["hamstrings"] },
+  "Plate-loaded chest press": { p: ["chest"], s: ["shoulders", "triceps"] },
+  "Incline barbell press": { p: ["chest", "shoulders"], s: ["triceps"] },
+  "Smith machine shoulder press": { p: ["shoulders"], s: ["triceps", "traps"] },
+  "Low cable row": { p: ["midback", "lats"], s: ["biceps", "reardelts"] },
+  "Preacher curl": { p: ["biceps"], s: ["forearms"] },
+  "Back extension": { p: ["lowerback", "glutes"], s: ["hamstrings"] },
+  "Glute kickback machine": { p: ["glutes"], s: ["hamstrings"] },
+  "Cable crossover": { p: ["chest"], s: ["shoulders"] },
   "Incline treadmill walk": { p: ["cardio"], s: ["glutes", "calves", "hamstrings"] },
   "Cycling": { p: ["cardio"], s: ["quads", "glutes", "calves"] },
   "Cross-trainer": { p: ["cardio"], s: ["quads", "glutes", "shoulders"] },
@@ -175,11 +208,11 @@ const MUSCLE = {
   extra: "Eat in a small surplus, hit your protein, sleep 7-9 h. Leave 1-2 reps in the tank on every set.",
   days: {
     push1: [e("Barbell bench press", 3, "6-8", "2-3 min"), e("Seated dumbbell shoulder press", 3, "8-10", "2 min"), e("Incline dumbbell press", 3, "8-12", "90 s"), e("Cable lateral raise", 3, "12-15", "60 s"), e("Triceps rope pushdown", 3, "10-12", "60 s")],
-    pull1: [e("Lat pulldown", 3, "8-10", "2 min"), e("Barbell row", 3, "6-8", "2 min"), e("Face pull", 3, "12-15", "60 s"), e("Barbell curl", 3, "8-10", "90 s"), e("Hammer curl", 2, "10-12", "60 s")],
-    legs1: [e("Barbell back squat", 3, "6-8", "2-3 min"), e("Romanian deadlift", 3, "8-10", "2 min"), e("Leg extension", 2, "12-15", "60 s"), e("Lying leg curl", 2, "10-12", "60 s"), e("Standing calf raise", 3, "10-15", "60 s"), e("Hanging knee raise", 3, "10-15", "60 s")],
-    push2: [e("Dumbbell bench press", 3, "8-10", "2 min"), e("Machine shoulder press", 3, "8-10", "90 s"), e("Pec deck fly", 3, "12-15", "60 s"), e("Dumbbell lateral raise", 3, "12-15", "60 s"), e("Overhead cable triceps extension", 3, "10-12", "60 s")],
-    pull2: [e("Assisted pull-up", 3, "6-10", "2 min"), e("One-arm dumbbell row", 3, "8-12 per arm", "90 s"), e("Seated cable row", 3, "10-12", "90 s"), e("Reverse pec deck", 3, "12-15", "60 s"), e("Incline dumbbell curl", 3, "10-12", "60 s")],
-    legs2: [e("Leg press", 3, "10-12", "2 min"), e("Bulgarian split squat", 3, "8-10 per leg", "90 s"), e("Hip thrust", 3, "8-12", "90 s"), e("Seated leg curl", 3, "10-12", "60 s"), e("Seated calf raise", 3, "12-15", "60 s"), e("Plank", 3, "30-45 s", "60 s")],
+    pull1: [e("Lat pulldown", 3, "8-10", "2 min"), e("T-bar row", 3, "8-10", "2 min"), e("Face pull", 3, "12-15", "60 s"), e("Barbell curl", 3, "8-10", "90 s"), e("Hammer curl", 2, "10-12", "60 s")],
+    legs1: [e("Smith machine squat", 3, "6-8", "2-3 min"), e("Romanian deadlift", 3, "8-10", "2 min"), e("Leg extension", 2, "12-15", "60 s"), e("Lying leg curl", 2, "10-12", "60 s"), e("Standing calf raise", 3, "10-15", "60 s"), e("Hanging knee raise", 3, "10-15", "60 s")],
+    push2: [e("Plate-loaded chest press", 3, "8-10", "2 min"), e("Incline barbell press", 3, "8-10", "2 min"), e("Smith machine shoulder press", 3, "8-10", "90 s"), e("Dumbbell lateral raise", 3, "12-15", "60 s"), e("Overhead cable triceps extension", 3, "10-12", "60 s")],
+    pull2: [e("Assisted pull-up", 3, "6-10", "2 min"), e("One-arm dumbbell row", 3, "8-12 per arm", "90 s"), e("Low cable row", 3, "10-12", "90 s"), e("Reverse pec deck", 3, "12-15", "60 s"), e("Preacher curl", 3, "10-12", "60 s")],
+    legs2: [e("Leg press", 3, "10-12", "2 min"), e("Hack squat", 3, "8-10", "2 min"), e("Hip thrust", 3, "8-12", "90 s"), e("Seated leg curl", 3, "10-12", "60 s"), e("Seated calf raise", 3, "12-15", "60 s"), e("Plank", 3, "30-45 s", "60 s")],
   },
 };
 
@@ -192,11 +225,11 @@ const FIT = {
   extra: "Aim for 7,000-9,000 steps a day, hit your protein, sleep 7-9 h. Rest 1 minute between most sets to keep the heart rate up.",
   days: {
     push1: [e("Dumbbell bench press", 3, "10-12", "90 s"), e("Seated dumbbell shoulder press", 3, "10-12", "90 s"), e("Incline push-up", 2, "8-12", "60 s"), e("Dumbbell lateral raise", 2, "12-15", "60 s"), e("Triceps rope pushdown", 2, "12-15", "60 s"), e("Incline treadmill walk", 1, "15 min", "–")],
-    pull1: [e("Lat pulldown", 3, "10-12", "90 s"), e("Seated cable row", 3, "10-12", "90 s"), e("Face pull", 2, "12-15", "60 s"), e("Dumbbell bicep curl", 2, "12-15", "60 s"), e("Cycling", 1, "15 min", "–")],
-    legs1: [e("Goblet squat", 3, "10-12", "90 s"), e("Dumbbell Romanian deadlift", 3, "10-12", "90 s"), e("Glute bridge", 3, "12-15", "60 s"), e("Standing calf raise", 2, "12-15", "60 s"), e("Dead bug", 2, "8-10 per side", "45 s")],
-    push2: [e("Machine chest press", 3, "10-12", "90 s"), e("Machine shoulder press", 3, "10-12", "90 s"), e("Pec deck fly", 2, "12-15", "60 s"), e("Cable lateral raise", 2, "12-15", "60 s"), e("Overhead dumbbell triceps extension", 2, "12-15", "60 s"), e("Cross-trainer", 1, "15 min", "–")],
+    pull1: [e("Lat pulldown", 3, "10-12", "90 s"), e("Low cable row", 3, "10-12", "90 s"), e("Face pull", 2, "12-15", "60 s"), e("Dumbbell bicep curl", 2, "12-15", "60 s"), e("Cycling", 1, "15 min", "–")],
+    legs1: [e("Goblet squat", 3, "10-12", "90 s"), e("Dumbbell Romanian deadlift", 3, "10-12", "90 s"), e("Glute bridge", 3, "12-15", "60 s"), e("Standing calf raise", 2, "12-15", "60 s"), e("Dead bug", 2, "8-10 per side", "45 s"), e("Incline treadmill walk", 1, "15 min", "–")],
+    push2: [e("Machine chest press", 3, "10-12", "90 s"), e("Smith machine shoulder press", 3, "10-12", "90 s"), e("Pec deck fly", 2, "12-15", "60 s"), e("Cable lateral raise", 2, "12-15", "60 s"), e("Overhead dumbbell triceps extension", 2, "12-15", "60 s"), e("Cross-trainer", 1, "15 min", "–")],
     pull2: [e("Assisted pull-up", 3, "6-10", "90 s"), e("One-arm dumbbell row", 3, "10-12 per arm", "60 s"), e("Reverse pec deck", 2, "12-15", "60 s"), e("Hammer curl", 2, "12-15", "60 s"), e("Incline treadmill walk", 1, "15 min", "–")],
-    legs2: [e("Leg press", 3, "12-15", "90 s"), e("Reverse lunge", 2, "8-10 per leg", "60 s"), e("Hip thrust", 3, "10-12", "90 s"), e("Seated leg curl", 2, "12-15", "60 s"), e("Plank", 3, "20-40 s", "45 s")],
+    legs2: [e("Leg press", 3, "12-15", "90 s"), e("Reverse lunge", 2, "8-10 per leg", "60 s"), e("Hip thrust", 3, "10-12", "90 s"), e("Seated leg curl", 2, "12-15", "60 s"), e("Plank", 3, "20-40 s", "45 s"), e("Incline treadmill walk", 1, "15 min", "–")],
   },
 };
 
@@ -207,11 +240,11 @@ function withGuide(plan) {
     const own = plan.days[k];
     // main lifts: the first two are the "recommended" ones that get an optional 4th set
     const main = own.filter((x) => !CARDIO.includes(x.exercise)).map((x, i) => (i < 2 ? Object.assign({}, x, { optSet: true }) : x));
-    const optional = Object.assign(e(...OPTIONAL[plan.key][k]), { optional: true });
+    const optional = OPTIONAL[plan.key][k].map((o) => Object.assign(e(...o), { optional: true }));
     let cardio = own.filter((x) => CARDIO.includes(x.exercise));
     if (!cardio.length) cardio = [e("Incline treadmill walk", 1, plan.key === "fit" ? "15 min" : "10-15 min", "–")];
-    cardio = cardio.map((x) => Object.assign({}, x, { finisher: true }));
-    days[k] = [...main, optional, ...cardio].map(dress);
+    cardio = cardio.map((x) => Object.assign({}, x, { finisher: true, optional: true }));
+    days[k] = [...main, ...optional, ...cardio].map(dress);
   }
   return Object.assign({}, plan, { days, order: ORDER, labels: LABELS, focus: FOCUS, kind: KIND, week: WEEK, weekdays: WEEKDAYS, stretches: STRETCHES });
 }
