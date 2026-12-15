@@ -283,18 +283,20 @@
       top.appendChild(info);
       top.appendChild(BodyMap.render(ex.targets, col, "sm"));
       d.appendChild(top);
+      const vis = el("div", "visual");
       if (ex.demo) {
         const dm = el("div", "demo");
         [0, 1].forEach((n) => { const im = el("img"); im.src = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/" + ex.demo + "/" + n + ".jpg"; im.alt = n ? ex.exercise + " end position" : ex.exercise + " start position"; im.loading = "lazy"; im.decoding = "async"; im.onerror = () => { if (!n) dm.remove(); else im.remove(); }; dm.appendChild(im); });
         dm.appendChild(el("span", "cap", "Demo"));
-        d.appendChild(dm);
+        vis.appendChild(dm);
       }
-      const eq = EX_PICS[ex.exercise];
-      if (eq) {
-        const em = el("div", "machine"); em.appendChild(el("span", "mlabel", "At your gym:"));
-        eq.forEach((q) => { const a = el("a", "mpic"); a.href = "equipment/" + q.pic + ".jpg"; a.target = "_blank"; a.rel = "noopener"; const im = el("img"); im.src = "equipment/" + q.pic + ".jpg"; im.alt = q.name; im.loading = "lazy"; a.appendChild(im); a.appendChild(el("span", null, q.name)); em.appendChild(a); });
-        d.appendChild(em);
+      const eq = (EX_PICS[ex.exercise] || []).slice(0, 2);
+      if (eq.length) {
+        const mc = el("div", "mcol"); mc.style.gridTemplateRows = "repeat(" + eq.length + ", 1fr)";
+        eq.forEach((q) => { const a = el("a", "mtile"); a.href = "equipment/" + q.pic + ".jpg"; a.target = "_blank"; a.rel = "noopener"; const im = el("img"); im.src = "equipment/" + q.pic + ".jpg"; im.alt = q.name; im.loading = "lazy"; a.appendChild(im); a.appendChild(el("span", "cap", q.name)); mc.appendChild(a); });
+        vis.appendChild(mc);
       }
+      if (vis.children.length) d.appendChild(vis);
       const how = el("details", "how"); how.appendChild(el("summary", null, "How to do it"));
       if (ex.how) {
         const ol = el("ol"); ex.how.steps.forEach((s) => ol.appendChild(el("li", null, s))); how.appendChild(ol);
@@ -559,3 +561,21 @@
 
 // exercise demos: flip start/end photos (JS-driven so it plays even with reduced-motion/battery-saver)
 setInterval(() => document.body.classList.toggle('demo-b'), 900);
+
+// Open machine photos inside the app, with a close button (top right), Esc or a tap outside the photo.
+(function () {
+  const box = document.createElement("div"); box.className = "lightbox"; box.hidden = true;
+  box.innerHTML = '<button type="button" class="lb-close" aria-label="Close photo">✕</button><img alt=""><div class="lb-cap"></div>';
+  document.body.appendChild(box);
+  const img = box.querySelector("img"), cap = box.querySelector(".lb-cap");
+  const close = () => { box.hidden = true; img.removeAttribute("src"); document.body.classList.remove("lb-open"); };
+  box.querySelector(".lb-close").addEventListener("click", (e) => { e.stopPropagation(); close(); });
+  box.addEventListener("click", (e) => { if (e.target !== img) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) close(); });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a.mtile, .eqpics a"); if (!a) return;
+    e.preventDefault(); const t = a.querySelector("img");
+    img.src = a.getAttribute("href"); img.alt = t ? t.alt : ""; cap.textContent = t ? t.alt : "";
+    box.hidden = false; document.body.classList.add("lb-open");
+  });
+})();
