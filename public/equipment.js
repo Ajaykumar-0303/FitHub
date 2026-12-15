@@ -3,7 +3,7 @@ const EQUIP = [
   { group: "Legs", items: [
     { name: "Leg press (plate-loaded)", pics: [3, 5], use: ["Leg press"], note: "Main quad and glute builder. Lower back stays on the pad." },
     { name: "Hack squat", pics: [4, 7], use: ["Hack squat"], note: "Back flat on the pad, feet shoulder width." },
-    { name: "Smith machine", pics: [6, 40], use: ["Smith machine squat", "Smith machine shoulder press"], note: "Fixed bar path: safer than a free barbell when training alone." },
+    { name: "Smith machine", pics: [6, 40], use: ["Smith machine squat", "Smith machine shoulder press", "Smith machine incline press"], note: "Fixed bar path: safer than a free barbell when training alone." },
     { name: "Glute kickback machine", pics: [18], use: ["Glute kickback machine"], note: "Light weight, slow reps." },
     { name: "Back extension / sit-up bench", pics: [17], use: ["Back extension"], note: "Lower back and glutes. Stop when your body is straight." },
     { name: "Hip abductor / adductor", pics: [31], use: [], note: "Inner and outer thigh. Optional extra, not needed for muscle building." },

@@ -69,7 +69,7 @@
   }
   const findEx = (name) => { const P = cache.plan && cache.plan.plan; if (!P) return null; for (const k of P.order || []) { const x = P.days[k].find((y) => y.exercise === name); if (x) return x; } return null; };
   const r5 = (v) => Math.round(v / 5) * 5;
-  function plannedBurn(day) { const P = cache.plan && cache.plan.plan; if (!P || !P.days[day]) return 0; return P.days[day].filter((x) => !x.optional && !x.finisher).reduce((a, x) => a + burnOf(x, x.sets), 0); }
+  function plannedBurn(day) { const P = cache.plan && cache.plan.plan; if (!P || !P.days[day]) return 0; return P.days[day].filter((x) => !x.optional && !x.finisher && !x.alt).reduce((a, x) => a + burnOf(x, x.sets), 0); }
   // burn of the sets saved in workouts on a date
   function savedBurn(date) {
     let tot = 0;
@@ -84,6 +84,7 @@
     const box = $("#burnCard"); if (!box || !cache.day || !cache.plan) return;
     let tot = 0, done = 0, all = 0;
     $$("#exList .ex").forEach((d) => {
+      if (d.hidden) return;
       const ex = findEx(d.dataset.ex); const rs = $$(".r", d);
       const n = CARDIO_MET[d.dataset.ex] ? rs.reduce((a, r) => a + (+r.value || 0), 0) : rs.filter((r) => r.value !== "").length;
       const k = burnOf(ex, n); tot += k;
@@ -209,9 +210,9 @@
     cache.today = d; const box = $("#activeList"); clear(box); const P = cache.plan.plan, today = istToday(), monday = weekStart();
     $("#activeTitle").textContent = weekLabel() + "'s workouts";
     for (let i = 0; i < 6; i++) {
-      const ds = new Date(monday + i * 86400000).toISOString().slice(0, 10), key = P.week[i + 1], mains = P.days[key].filter((x) => !x.optional && !x.finisher);
+      const ds = new Date(monday + i * 86400000).toISOString().slice(0, 10), key = P.week[i + 1], mains = P.days[key].filter((x) => !x.optional && !x.finisher && !x.alt);
       const w = (cache.hist || []).find((x) => x.date === ds && x.day === key);
-      const logged = w ? mains.filter((x) => w.sets.some((s) => s.exercise === x.exercise)).length : 0, pct = Math.round((logged / mains.length) * 100);
+      const logged = w ? mains.filter((x) => { const names = P.days[key].filter((y) => y.slot === x.slot).map((y) => y.exercise); return w.sets.some((s) => names.includes(s.exercise)); }).length : 0, pct = Math.round((logged / mains.length) * 100);
       const row = el("button", "arow k-" + P.kind[key]); row.type = "button";
       const l = el("div", "atext"); l.appendChild(el("b", null, `${P.weekdays[i + 1]} · ${P.labels[key].split(" · ")[1]}`));
       l.appendChild(el("span", "muted small", pct >= 100 ? "Completed ✓" : pct ? `${pct}% completed` : ds > today ? "Upcoming" : "Not logged · tap to log it"));
@@ -362,6 +363,12 @@
   }
   // Exercises done with one dumbbell in each hand get a left and a right weight box.
   const isPair = (n) => (/dumbbell/i.test(n) && !/^(One-arm|Overhead)/i.test(n)) || /^(Hammer curl|Reverse lunge|Bulgarian split squat)$/.test(n);
+  const choiceKey = (day, slot) => `fh_choice_${cache.user || ""}_${day}_${slot}`;
+  function selectChoice(wrap, idx, persist) {
+    const cards = $$(".ex", wrap); cards.forEach((c, i) => (c.hidden = i !== idx));
+    $$(".copt", wrap).forEach((b, i) => b.classList.toggle("on", i === idx));
+    if (persist) { try { localStorage.setItem(choiceKey(cache.day, wrap.dataset.slot), String(idx)); } catch (_) {} updateBurn(); }
+  }
   function renderDay(day) {
     cache.day = day;
     const P = cache.plan.plan, kind = P.kind[day], col = KCOL[kind], exs = P.days[day];
@@ -370,7 +377,7 @@
     $("#dayHero").className = "hero k-" + kind;
     { const dd = $("#woDate").value || istToday(); $("#heroDay").textContent = wdOf(P, day) + " " + niceDate(dd) + " · " + P.labels[day].split(" · ")[0] + (dd === istToday() ? " · today" : ""); }
     $("#heroTitle").textContent = KNAME[kind] + " day";
-    $("#heroFocus").textContent = P.focus[day] + ` · ${exs.filter((x) => !x.finisher && !x.optional).length} exercises + optional + walk`;
+    $("#heroFocus").textContent = P.focus[day] + ` · ${exs.filter((x) => !x.finisher && !x.optional && !x.alt).length} exercises + optional + walk`;
     const all = BodyMap.merge(exs.map((x) => x.targets));
     const hc = $("#heroChips"); clear(hc); all.p.forEach((m) => hc.appendChild(el("span", "mchip", BodyMap.NAMES[m])));
     const hm = $("#heroMap"); clear(hm); hm.appendChild(BodyMap.render(all, col, "lg"));
@@ -381,13 +388,13 @@
     st.appendChild(stl); st.appendChild(el("p", "muted small", "Easy and controlled, no pain. Then 2 light sets of your first exercise."));
     const sv = el("a", "video", "▶ Watch a head-to-toe stretch routine"); sv.href = yt("head to toe dynamic warm up stretches before gym"); sv.target = "_blank"; sv.rel = "noopener noreferrer"; st.appendChild(sv);
     box.appendChild(st);
-    let num = 0;
+    let num = 0, wrap = null;
     exs.forEach((ex, idx) => {
       const last = cache.plan.last[ex.exercise];
       const d = el("div", "card ex k-" + kind + (ex.optional ? " optional" : "")); d.dataset.ex = ex.exercise;
       const top = el("div", "ex-top");
       const info = el("div", "ex-info");
-      info.appendChild(el("span", "num", ex.finisher ? "🏃" : ex.optional ? "+" : String(++num)));
+      info.appendChild(el("span", "num", ex.finisher ? "🏃" : ex.optional ? "+" : String(ex.alt ? num : ++num))); d.dataset.alt = ex.alt ? "1" : "";
       const h3 = el("h3", null, ex.exercise);
       if (ex.optional) h3.appendChild(el("span", "badge", "Optional"));
       if (ex.finisher) h3.appendChild(el("span", "badge fin", "Finish"));
@@ -441,7 +448,15 @@
       const sb = el("button", "secondary exsave", "Save this exercise"); const sm = el("span", "exmsg");
       sb.onclick = () => saveSets([d], sb, sm);
       const sr = el("div", "exsaverow"); sr.appendChild(sb); sr.appendChild(sm); d.appendChild(sr);
-      box.appendChild(d);
+      if (ex.choice === 0) {
+        // this-or-that: two ways to train the same muscles, pick whichever machine is free
+        const other = exs.find((y) => y.slot === ex.slot && y.choice === 1);
+        const w = el("div", "choicewrap"); w.dataset.slot = ex.slot; wrap = w;
+        const row = el("div", "choice"); row.appendChild(el("span", "clabel", "Choose one:"));
+        [ex.exercise, other.exercise].forEach((nm, ci) => { const b = el("button", "copt", nm); b.type = "button"; b.onclick = () => selectChoice(w, ci, true); row.appendChild(b); });
+        w.appendChild(row); w.appendChild(d); box.appendChild(w);
+      } else if (ex.choice === 1) { d.hidden = true; wrap.appendChild(d); selectChoice(wrap, +(localStorage.getItem(choiceKey(day, ex.slot)) || 0), false); }
+      else box.appendChild(d);
     });
     prefillSaved(); updateBurn();
   }
@@ -482,6 +497,7 @@
       mine.forEach((x) => { const i = x.set_no - 1; if (rs[i] && rs[i].value === "") { rs[i].value = x.reps; wi[i].value = x.weight_kg || ""; if (w2s[i]) w2s[i].value = x.weight2_kg != null && x.weight2_kg !== x.weight_kg ? x.weight2_kg : ""; } });
       const m = $(".exmsg", d); if (m) { m.textContent = "✓ Saved"; m.className = "exmsg ok"; }
     });
+    $$("#exList .choicewrap").forEach((w) => { const sv = $$(".ex", w).map((c) => /Saved/.test(($(".exmsg", c) || {}).textContent || "")); if (sv[1] && !sv[0]) selectChoice(w, 1, false); else if (sv[0] && !sv[1]) selectChoice(w, 0, false); });
     updateBurn(); offerMove(date); renderLogged(date);
   }
   // A workout of this day saved under a neighbouring date (an old date bug)? Offer to move it here.
