@@ -363,7 +363,7 @@
   }
   // Exercises done with one dumbbell in each hand get a left and a right weight box.
   const isPair = (n) => (/dumbbell/i.test(n) && !/^(One-arm|Overhead)/i.test(n)) || /^(Hammer curl|Reverse lunge|Bulgarian split squat)$/.test(n);
-  const choiceKey = (day, slot) => `fh_choice_${cache.user || ""}_${day}_${slot}`;
+  const choiceKey = (day, slot) => `fh_choice_${cache.user || ""}_${$("#woDate").value || istToday()}_${day}_${slot}`; // your tap is remembered per date
   function selectChoice(wrap, idx, persist) {
     const cards = $$(".ex", wrap); cards.forEach((c, i) => (c.hidden = i !== idx));
     $$(".copt", wrap).forEach((b, i) => b.classList.toggle("on", i === idx));
@@ -497,7 +497,7 @@
       mine.forEach((x) => { const i = x.set_no - 1; if (rs[i] && rs[i].value === "") { rs[i].value = x.reps; wi[i].value = x.weight_kg || ""; if (w2s[i]) w2s[i].value = x.weight2_kg != null && x.weight2_kg !== x.weight_kg ? x.weight2_kg : ""; } });
       const m = $(".exmsg", d); if (m) { m.textContent = "✓ Saved"; m.className = "exmsg ok"; }
     });
-    $$("#exList .choicewrap").forEach((w) => { const sv = $$(".ex", w).map((c) => /Saved/.test(($(".exmsg", c) || {}).textContent || "")); if (sv[1] && !sv[0]) selectChoice(w, 1, false); else if (sv[0] && !sv[1]) selectChoice(w, 0, false); });
+    $$("#exList .choicewrap").forEach((w) => { const sv = $$(".ex", w).map((c) => /Saved/.test(($(".exmsg", c) || {}).textContent || "")); if (localStorage.getItem(choiceKey(cache.day, w.dataset.slot)) !== null) return; /* you picked it yourself: keep it */ if (sv[1] && !sv[0]) selectChoice(w, 1, false); else if (sv[0] && !sv[1]) selectChoice(w, 0, false); });
     updateBurn(); offerMove(date); renderLogged(date);
   }
   // A workout of this day saved under a neighbouring date (an old date bug)? Offer to move it here.
