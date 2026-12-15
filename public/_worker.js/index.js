@@ -422,7 +422,7 @@ export default class FitHub extends WorkerEntrypoint {
     if (url.pathname.startsWith("/_worker.js") || url.pathname.startsWith("/_routes.json") || url.pathname.startsWith("/.assetsignore")) return new Response("Not found", { status: 404 });
     if (url.pathname.startsWith("/api/")) {
       try { await ensureSchema(env); return await api(request, env, url.pathname); }
-      catch (e) { console.log("api error", String((e && e.stack) || e)); return bad("Server error.", 500); }
+      catch (e) { console.log("api error", String((e && e.stack) || e)); return bad("Server error: " + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 140), 500); }
     }
     return env.ASSETS.fetch(request);
   }
