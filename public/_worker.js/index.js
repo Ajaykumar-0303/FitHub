@@ -37,6 +37,12 @@ const ensureSchema = (env) => (schemaReady ||= env.DB.batch(SCHEMA.map((s) => en
 // ---------- helpers ----------
 const istNow = () => new Date(Date.now() + 330 * 60000);
 export const istToday = () => istNow().toISOString().slice(0, 10);
+// The app sends the phone's own date, so "today" matches where you are (not only India). Ignored if it is more than a day from IST.
+const clientDate = (request) => {
+  const h = request.headers.get("x-client-date"), ist = istToday();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(h || "")) return ist;
+  return Math.abs(new Date(h + "T00:00:00Z") - new Date(ist + "T00:00:00Z")) <= 86400000 ? h : ist;
+};
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -122,9 +128,8 @@ async function daySummary(env, user, date) {
   const w = await first(env, "SELECT id, day FROM workouts WHERE user = ? AND date = ? ORDER BY id DESC LIMIT 1", user, date);
   return { date, ...t, workout: w || null };
 }
-export async function weekContext(env, user) {
-  const today = istToday();
-  const since = new Date(istNow().getTime() - 6 * 86400000).toISOString().slice(0, 10);
+export async function weekContext(env, user, today = istToday()) {
+  const since = new Date(new Date(today + "T00:00:00Z").getTime() - 6 * 86400000).toISOString().slice(0, 10);
   const [profile, food, workouts, weights, checkin, lastDay] = await Promise.all([
     getProfile(env, user),
     all(env, "SELECT date, ROUND(SUM(kcal)) kcal, ROUND(SUM(protein)) protein FROM meals WHERE user = ? AND date >= ? GROUP BY date ORDER BY date", user, since),
@@ -166,6 +171,7 @@ async function api(request, env, path) {
   if (method !== "GET" && request.headers.get("sec-fetch-site") && request.headers.get("sec-fetch-site") !== "same-origin") return bad("Blocked.", 403);
   const body = method === "GET" ? null : await request.json().catch(() => ({}));
   const q = new URL(request.url).searchParams;
+  const today = clientDate(request);
 
   // profile
   if (path === "/api/profile") {
@@ -183,14 +189,14 @@ async function api(request, env, path) {
   }
 
   if (path === "/api/today") {
-    const ctx = await weekContext(env, user);
+    const ctx = await weekContext(env, user, today);
     const meals = await all(env, "SELECT * FROM meals WHERE user = ? AND date = ? ORDER BY id", user, ctx.today);
     return json({ ...ctx, meals });
   }
 
   // workouts
   if (path === "/api/plan") {
-    const ctx = await weekContext(env, user);
+    const ctx = await weekContext(env, user, today);
     return json({ plan: ctx.plan, last: await lastPerformance(env, user), next: ctx.next, restToday: ctx.restToday });
   }
   if (path === "/api/workouts" && method === "GET") {
@@ -204,7 +210,7 @@ async function api(request, env, path) {
     return json({ workouts: [...map.values()].slice(0, 30) });
   }
   if (path === "/api/workouts" && method === "POST") {
-    const date = isDate(body.date) ? body.date : istToday();
+    const date = isDate(body.date) ? body.date : today;
     const sets = (Array.isArray(body.sets) ? body.sets : []).slice(0, 80)
       .map((s, i) => ({ exercise: str(s.exercise, 60), set_no: num(s.set_no, 1, 20) || i + 1, reps: num(s.reps, 0, 300), weight_kg: num(s.weight_kg, 0, 500), weight2_kg: num(s.weight2_kg, 0, 500) }))
       .filter((s) => s.exercise && s.reps != null);
@@ -236,11 +242,11 @@ async function api(request, env, path) {
     catch (e) { return bad("Couldn't estimate right now: " + String(e.message || e).slice(0, 120), 502); }
   }
   if (path === "/api/meals" && method === "GET") {
-    const date = isDate(q.get("date")) ? q.get("date") : istToday();
+    const date = isDate(q.get("date")) ? q.get("date") : today;
     return json({ date, meals: await all(env, "SELECT * FROM meals WHERE user = ? AND date = ? ORDER BY id", user, date), total: await daySummary(env, user, date) });
   }
   if (path === "/api/meals" && method === "POST") {
-    const date = isDate(body.date) ? body.date : istToday();
+    const date = isDate(body.date) ? body.date : today;
     const items = (Array.isArray(body.items) ? body.items : []).slice(0, 20)
       .map((it) => ({ name: str(it.name, 80), kcal: num(it.kcal, 0, 5000), protein: num(it.protein, 0, 400), carbs: num(it.carbs, 0, 800), fat: num(it.fat, 0, 400) }))
       .filter((it) => it.name && it.kcal != null);
@@ -274,7 +280,7 @@ async function api(request, env, path) {
     });
   }
   if (path === "/api/body" && method === "POST") {
-    const date = isDate(body.date) ? body.date : istToday();
+    const date = isDate(body.date) ? body.date : today;
     await run(env, `INSERT INTO body_log (user, date, weight_kg, waist_cm, note) VALUES (?,?,?,?,?) ON CONFLICT(user, date) DO UPDATE SET
       weight_kg = COALESCE(excluded.weight_kg, body_log.weight_kg), waist_cm = COALESCE(excluded.waist_cm, body_log.waist_cm), note = COALESCE(excluded.note, body_log.note)`,
       user, date, num(body.weight_kg, 30, 250), num(body.waist_cm, 40, 200), str(body.note, 200));
@@ -283,7 +289,7 @@ async function api(request, env, path) {
 
   // mind check-in
   if (path === "/api/checkin" && method === "POST") {
-    const date = isDate(body.date) ? body.date : istToday();
+    const date = isDate(body.date) ? body.date : today;
     await run(env, `INSERT INTO checkins (user, date, sleep_h, energy, mood, stress, note) VALUES (?,?,?,?,?,?,?) ON CONFLICT(user, date) DO UPDATE SET
       sleep_h=excluded.sleep_h, energy=excluded.energy, mood=excluded.mood, stress=excluded.stress, note=excluded.note`,
       user, date, num(body.sleep_h, 0, 16), num(body.energy, 1, 5), num(body.mood, 1, 5), num(body.stress, 1, 5), str(body.note, 300));
@@ -292,7 +298,7 @@ async function api(request, env, path) {
 
   // AI trainer briefing for one workout day
   if (path === "/api/workout-tips" && method === "POST") {
-    const ctx = await weekContext(env, user);
+    const ctx = await weekContext(env, user, today);
     const day = String(body.day || ctx.next);
     if (!ctx.plan.days[day]) return bad("Unknown workout day.");
     ctx.last = await lastPerformance(env, user);
@@ -305,7 +311,7 @@ async function api(request, env, path) {
   if (path === "/api/coach" && method === "POST") {
     const text = str(body.message, 1500); if (!text) return bad("Type a message.");
     const history = (await all(env, "SELECT role, content FROM coach WHERE user = ? ORDER BY id DESC LIMIT 10", user)).reverse();
-    const ctx = await weekContext(env, user);
+    const ctx = await weekContext(env, user, today);
     ctx.last = await lastPerformance(env, user);
     let reply;
     try { reply = await coachReply(env, ctx, history, text, body.mode); }
