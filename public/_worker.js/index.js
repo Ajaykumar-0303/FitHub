@@ -207,8 +207,16 @@ async function api(request, env, path) {
       .filter((s) => s.exercise && s.reps != null);
     if (!sets.length) return bad("Add at least one set with reps.");
     const plan = planForUser(user, await getProfile(env, user)).key;
-    const w = await first(env, "INSERT INTO workouts (user, date, day, plan, note) VALUES (?, ?, ?, ?, ?) RETURNING id", user, date, str(body.day, 20), plan, str(body.note, 300));
-    await env.DB.batch(sets.map((s) => env.DB.prepare("INSERT INTO sets (workout_id, exercise, set_no, reps, weight_kg) VALUES (?,?,?,?,?)").bind(w.id, s.exercise, s.set_no, s.reps, s.weight_kg)));
+    // One workout per person, date and day: saving an exercise again replaces its earlier sets, so you can save after each exercise.
+    const dayKey = str(body.day, 20), note = str(body.note, 300);
+    let w = await first(env, "SELECT id FROM workouts WHERE user = ? AND date = ? AND day IS ? ORDER BY id LIMIT 1", user, date, dayKey || null);
+    if (w) { if (note) await env.DB.prepare("UPDATE workouts SET note = ? WHERE id = ?").bind(note, w.id).run(); }
+    else w = await first(env, "INSERT INTO workouts (user, date, day, plan, note) VALUES (?, ?, ?, ?, ?) RETURNING id", user, date, dayKey, plan, note);
+    const names = [...new Set(sets.map((s) => s.exercise))];
+    await env.DB.batch([
+      ...names.map((n) => env.DB.prepare("DELETE FROM sets WHERE workout_id = ? AND exercise = ?").bind(w.id, n)),
+      ...sets.map((s) => env.DB.prepare("INSERT INTO sets (workout_id, exercise, set_no, reps, weight_kg) VALUES (?,?,?,?,?)").bind(w.id, s.exercise, s.set_no, s.reps, s.weight_kg)),
+    ]);
     return json({ ok: true, id: w.id });
   }
   if (path.startsWith("/api/workouts/") && method === "DELETE") {

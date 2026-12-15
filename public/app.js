@@ -289,6 +289,12 @@
         dm.appendChild(el("span", "cap", "Demo"));
         d.appendChild(dm);
       }
+      const eq = EX_PICS[ex.exercise];
+      if (eq) {
+        const em = el("div", "machine"); em.appendChild(el("span", "mlabel", "At your gym:"));
+        eq.forEach((q) => { const a = el("a", "mpic"); a.href = "/equipment/" + q.pic + ".jpg"; a.target = "_blank"; a.rel = "noopener"; const im = el("img"); im.src = "/equipment/" + q.pic + ".jpg"; im.alt = q.name; im.loading = "lazy"; a.appendChild(im); a.appendChild(el("span", null, q.name)); em.appendChild(a); });
+        d.appendChild(em);
+      }
       const how = el("details", "how"); how.appendChild(el("summary", null, "How to do it"));
       if (ex.how) {
         const ol = el("ol"); ex.how.steps.forEach((s) => ol.appendChild(el("li", null, s))); how.appendChild(ol);
@@ -306,9 +312,56 @@
         const r = el("input"); r.type = "number"; r.inputMode = "numeric"; r.placeholder = /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : ex.reps.split(/[- ]/)[0]; r.className = "r" + (isOpt ? " optin" : ""); r.setAttribute("aria-label", `${ex.exercise} set ${i} reps`);
         g.appendChild(w); g.appendChild(r);
       }
-      d.appendChild(g); box.appendChild(d);
+      d.appendChild(g);
+      const sb = el("button", "secondary exsave", "Save this exercise"); const sm = el("span", "exmsg");
+      sb.onclick = () => saveSets([d], sb, sm);
+      const sr = el("div", "exsaverow"); sr.appendChild(sb); sr.appendChild(sm); d.appendChild(sr);
+      box.appendChild(d);
+    });
+    prefillSaved();
+  }
+  // Fill in sets that were already saved for this date and day, and mark those exercises as saved.
+  function prefillSaved() {
+    const date = $("#woDate").value || istToday();
+    const w = (cache.hist || []).find((x) => x.date === date && x.day === cache.day); if (!w) return;
+    $$("#exList .ex").forEach((d) => {
+      const mine = w.sets.filter((x) => x.exercise === d.dataset.ex); if (!mine.length) return;
+      const ws = $$(".w", d), rs = $$(".r", d);
+      mine.forEach((x) => { const i = x.set_no - 1; if (rs[i]) { rs[i].value = x.reps; ws[i].value = x.weight_kg || ""; } });
+      const m = $(".exmsg", d); if (m) { m.textContent = "✓ Saved"; m.className = "exmsg ok"; }
     });
   }
+  async function saveSets(cards, btn, out) {
+    const sets = [];
+    cards.forEach((d) => {
+      const ws = $$(".w", d), rs = $$(".r", d);
+      rs.forEach((r, i) => { if (r.value !== "") sets.push({ exercise: d.dataset.ex, set_no: i + 1, reps: r.value, weight_kg: ws[i].value || ws[i].placeholder.replace("kg", "") || 0 }); });
+    });
+    if (!sets.length) { out.textContent = "Enter reps for at least one set."; out.className = "exmsg err"; return false; }
+    btn.disabled = true; out.textContent = "Saving…"; out.className = "exmsg";
+    try {
+      await api("/api/workouts", { method: "POST", body: { day: cache.day, sets, note: $("#woNote").value, date: $("#woDate").value || undefined } });
+      out.textContent = "✓ Saved " + sets.length + " set" + (sets.length > 1 ? "s" : ""); out.className = "exmsg ok"; btn.disabled = false;
+      refreshHistory(); return true;
+    } catch (e) { out.textContent = e.message; out.className = "exmsg err"; btn.disabled = false; return false; }
+  }
+  async function refreshHistory() {
+    const h = await api("/api/workouts").catch(() => null); if (h) { cache.hist = h.workouts; renderHistory(h); }
+  }
+  function renderEquip() {
+    const box = $("#equipList"); if (!box || box.children.length) return;
+    EQUIP.forEach((g) => {
+      box.appendChild(el("h3", "eqgroup", g.group));
+      g.items.forEach((it) => {
+        const c = el("div", "eqitem"); const pics = el("div", "eqpics");
+        it.pics.forEach((n) => { const a = el("a"); a.href = "/equipment/" + n + ".jpg"; a.target = "_blank"; a.rel = "noopener"; const im = el("img"); im.src = "/equipment/" + n + ".jpg"; im.alt = it.name; im.loading = "lazy"; a.appendChild(im); pics.appendChild(a); });
+        c.appendChild(pics); const t = el("div", "eqtext"); t.appendChild(el("b", null, it.name)); t.appendChild(el("div", "muted small", it.note));
+        if (it.use.length) t.appendChild(el("div", "small", "Used for: " + it.use.join(", ")));
+        c.appendChild(t); box.appendChild(c);
+      });
+    });
+  }
+  renderEquip();
   $("#woDate").value = istToday(); $("#woDate").max = istToday();
   loaders.workout = async function () {
     $("#woHistory").textContent = "Loading…";
@@ -343,7 +396,10 @@
     const keep = cache.day; // don't jump away if you already picked a day while it refreshed
     if (!shown || before !== JSON.stringify([cache.plan.plan, cache.plan.last])) { draw(); if (keep && cache.plan.plan.days[keep] && keep !== cache.day) renderDay(keep); }
     hist = await histP; if (!hist) { $("#woHistory").textContent = "Couldn't load history."; return; }
-    const h = hist; const box = $("#woHistory"); clear(box);
+    cache.hist = hist.workouts; renderHistory(hist); prefillSaved();
+  };
+  function renderHistory(h) {
+    const box = $("#woHistory"); clear(box);
     const P = cache.plan.plan;
     if (!h.workouts.length) { box.textContent = "No workouts yet."; return; }
     h.workouts.forEach((w) => {
@@ -357,7 +413,7 @@
       it.appendChild(left); it.appendChild(del); box.appendChild(it);
     });
     box.classList.add("list");
-  };
+  }
   $("#woDate").addEventListener("change", () => {
     if (!cache.plan || !$("#woDate").value) return;
     const PP = cache.plan.plan;
@@ -366,14 +422,8 @@
   });
   function confirmDel() { return window.confirm("Delete this entry?"); }
   $("#saveWorkout").addEventListener("click", async () => {
-    const sets = [];
-    $$("#exList .ex").forEach((d) => {
-      const ws = $$(".w", d), rs = $$(".r", d);
-      rs.forEach((r, i) => { if (r.value !== "") sets.push({ exercise: d.dataset.ex, set_no: i + 1, reps: r.value, weight_kg: ws[i].value || ws[i].placeholder.replace("kg", "") || 0 }); });
-    });
-    if (!sets.length) return msg("#woMsg", "Enter reps for at least one set.");
-    try { await api("/api/workouts", { method: "POST", body: { day: cache.day, sets, note: $("#woNote").value, date: $("#woDate").value || undefined } }); $("#woNote").value = ""; msg("#woMsg", `Saved ${sets.length} sets. Great work!`, true); loaders.workout(); }
-    catch (e) { msg("#woMsg", e.message); }
+    const ok = await saveSets($$("#exList .ex"), $("#saveWorkout"), $("#woMsg"));
+    if (ok) { $("#woMsg").className = "msg ok"; $("#woMsg").textContent = "Saved. Great work!"; $("#woNote").value = ""; $$("#exList .ex").forEach((d) => { const m = $(".exmsg", d); if ($$(".r", d).some((r) => r.value !== "")) { m.textContent = "✓ Saved"; m.className = "exmsg ok"; } }); }
   });
 
   // ---------- FOOD ----------

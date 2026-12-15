@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7c3aed">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -117,6 +117,9 @@
           <button id="saveWorkout" class="big">Save workout</button>
           <p class="msg" id="woMsg"></p>
         </div>
+        <details class="card" id="equipCard"><summary>🏋️ Your gym's machines</summary>
+          <p class="muted small">Photos of the machines at your gym and what each one is used for. You do not need all of them to build muscle: the plan uses about ten.</p>
+          <div id="equipList"></div></details>
         <div class="card"><h2>History</h2><div id="woHistory" class="muted small">Loading…</div></div>
       </section>
 
@@ -210,6 +213,7 @@
   </div>
 </div>
 <script src="body.js"></script>
+<script src="equipment.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
