@@ -460,7 +460,10 @@
     box.hidden = !ws.length; if (!ws.length) return;
     box.appendChild(el("h2", null, "✅ Logged on " + niceDate(date)));
     ws.forEach((w) => {
-      box.appendChild(el("div", "lg-title", (P.labels && P.labels[w.day] ? P.labels[w.day].split(" · ")[1] + " workout" : "Workout")));
+      const tr = el("div", "lg-head"); tr.appendChild(el("div", "lg-title", (P.labels && P.labels[w.day] ? P.labels[w.day].split(" · ")[1] + " workout" : "Workout")));
+      const del = el("button", "secondary lg-del", "🗑 Delete this day's log"); del.type = "button";
+      del.onclick = async () => { if (!window.confirm("Delete everything logged on " + niceDate(date) + " for this workout?")) return; del.disabled = true; try { await api("/api/workouts/" + w.id, { method: "DELETE" }); await refreshHistory(); $$("#exList .r, #exList .w, #exList .w2").forEach((i) => (i.value = "")); $$("#exList .exmsg").forEach((m) => { m.textContent = ""; }); updateBurn(); try { const pk = "fh_plan_" + (cache.user || ""); localStorage.removeItem(pk); } catch (_) {} toast("Deleted the log for " + niceDate(date)); } catch (e) { del.disabled = false; alert(e.message); } };
+      tr.appendChild(del); box.appendChild(tr);
       const by = new Map(); w.sets.forEach((x) => { if (!by.has(x.exercise)) by.set(x.exercise, []); by.get(x.exercise).push(x); });
       by.forEach((ss, name) => {
         const cardio = CARDIO_MET[name], row = el("div", "lg-row"); row.appendChild(el("b", null, name));
