@@ -285,7 +285,8 @@ button.secondary { background: var(--soft); box-shadow: none; }
 button.light { box-shadow: var(--shadow); }
 input, select, textarea { border-radius: 14px; background: var(--field); border-color: transparent; }
 input:focus, select:focus, textarea:focus { border-color: var(--brand); background: var(--card); }
-header.top { background: linear-gradient(var(--bg) 60%, transparent); }
+header.top { background: var(--bg); padding-bottom: 10px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; box-shadow: 0 14px 14px -14px color-mix(in srgb, var(--bg) 100%, transparent); }
+header.top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
 nav.tabs { background: var(--glass) !important; backdrop-filter: blur(22px) saturate(1.8); -webkit-backdrop-filter: blur(22px) saturate(1.8); border: 1px solid var(--glass-line); box-shadow: 0 12px 40px -10px rgba(40, 20, 100, .35); }
 .tabs button { background: transparent; box-shadow: none; color: var(--muted); border-radius: 18px; }
 nav.tabs button.on { background: var(--soft); color: var(--brand); }
