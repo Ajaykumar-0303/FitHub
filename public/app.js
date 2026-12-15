@@ -252,11 +252,13 @@
     if (n === "Assisted pull-up") return "kg = the assistance on the stack. Less assistance = harder.";
     if (n === "One-arm dumbbell row") return "kg = the dumbbell in your working hand.";
     if (/^(Goblet squat|Overhead dumbbell triceps extension)$/.test(n)) return "kg = the one dumbbell you hold with both hands.";
-    if (/dumbbell|^Hammer curl$|^Reverse lunge$|^Bulgarian split squat$/i.test(n)) return "kg = ONE dumbbell (each hand). Two 10 kg dumbbells = type 10.";
+    if (isPair(n)) return "Left and right = the weight of each dumbbell. Same weight in both hands? Fill only the left box.";
     if (/^(Barbell|Incline barbell|Smith machine|Romanian deadlift)/.test(n)) return "kg = total on the bar: plates plus the bar.";
     if (/^(Leg press|Hack squat|T-bar row|Plate-loaded)/.test(n)) return "kg = the plates you load (not the machine's own weight).";
     return "kg = the weight on the pin (stack) or the cable setting.";
   }
+  // Exercises done with one dumbbell in each hand get a left and a right weight box.
+  const isPair = (n) => (/dumbbell/i.test(n) && !/^(One-arm|Overhead)/i.test(n)) || /^(Hammer curl|Reverse lunge|Bulgarian split squat)$/.test(n);
   function renderDay(day) {
     cache.day = day;
     const P = cache.plan.plan, kind = P.kind[day], col = KCOL[kind], exs = P.days[day];
@@ -318,7 +320,7 @@
       d.appendChild(how);
       const v = el("a", "video", "▶ Watch demo video"); v.href = yt(ex.video); v.target = "_blank"; v.rel = "noopener noreferrer"; d.appendChild(v);
       if (last) d.appendChild(el("div", "lastp", ex.finisher ? `Last time: ${last.reps} min (${niceDate(last.date)})` : `Last time: ${last.weight ?? 0} kg × ${last.reps} (${niceDate(last.date)})`));
-      const g = el("div", "sets" + (ex.finisher ? " cardio" : "")); g.appendChild(el("span", null, "")); if (!ex.finisher) g.appendChild(el("span", null, "kg")); g.appendChild(el("span", null, /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : "reps"));
+      const pair = isPair(ex.exercise); const g = el("div", "sets" + (ex.finisher ? " cardio" : "") + (pair ? " pair" : "")); g.appendChild(el("span", null, "")); if (!ex.finisher) g.appendChild(el("span", null, pair ? "Left kg" : "kg")); if (pair) g.appendChild(el("span", null, "Right kg")); g.appendChild(el("span", null, /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : "reps"));
       const rows = ex.sets + (ex.optSet ? 1 : 0);
       for (let i = 1; i <= rows; i++) {
         const isOpt = ex.optSet && i === rows;
@@ -326,7 +328,9 @@
         const w = el("input"); w.type = "number"; w.step = "0.5"; w.inputMode = "decimal"; w.placeholder = last && last.weight ? String(last.weight) : "kg"; w.className = "w" + (isOpt ? " optin" : ""); w.setAttribute("aria-label", `${ex.exercise} set ${i} weight`);
         const r = el("input"); r.type = "number"; r.inputMode = "numeric"; r.placeholder = /min/.test(ex.reps) ? "min" : / s\b/.test(ex.reps) ? "sec" : ex.reps.split(/[- ]/)[0]; r.className = "r" + (isOpt ? " optin" : ""); r.setAttribute("aria-label", `${ex.exercise} set ${i} reps`);
         if (ex.finisher) w.hidden = true;
-        g.appendChild(w); g.appendChild(r);
+        g.appendChild(w);
+        if (pair) { const w2 = el("input"); w2.type = "number"; w2.step = "0.5"; w2.inputMode = "decimal"; w2.placeholder = "same"; w2.className = "w2" + (isOpt ? " optin" : ""); w2.setAttribute("aria-label", `${ex.exercise} set ${i} right dumbbell weight`); g.appendChild(w2); }
+        g.appendChild(r);
       }
       d.appendChild(g);
       const wh = weightHint(ex); if (wh) d.appendChild(el("p", "whint", "ℹ️ " + wh));
@@ -343,16 +347,20 @@
     const w = (cache.hist || []).find((x) => x.date === date && x.day === cache.day); if (!w) return;
     $$("#exList .ex").forEach((d) => {
       const mine = w.sets.filter((x) => x.exercise === d.dataset.ex); if (!mine.length) return;
-      const ws = $$(".w", d), rs = $$(".r", d);
-      mine.forEach((x) => { const i = x.set_no - 1; if (rs[i]) { rs[i].value = x.reps; ws[i].value = x.weight_kg || ""; } });
+      const ws = $$(".w", d), w2s = $$(".w2", d), rs = $$(".r", d);
+      mine.forEach((x) => { const i = x.set_no - 1; if (rs[i]) { rs[i].value = x.reps; ws[i].value = x.weight_kg || ""; if (w2s[i]) w2s[i].value = x.weight2_kg != null && x.weight2_kg !== x.weight_kg ? x.weight2_kg : ""; } });
       const m = $(".exmsg", d); if (m) { m.textContent = "✓ Saved"; m.className = "exmsg ok"; }
     });
   }
   async function saveSets(cards, btn, out) {
     const sets = [];
     cards.forEach((d) => {
-      const ws = $$(".w", d), rs = $$(".r", d);
-      rs.forEach((r, i) => { if (r.value !== "") sets.push({ exercise: d.dataset.ex, set_no: i + 1, reps: r.value, weight_kg: ws[i].hidden ? 0 : (ws[i].value || ws[i].placeholder.replace("kg", "") || 0) }); });
+      const ws = $$(".w", d), w2s = $$(".w2", d), rs = $$(".r", d);
+      rs.forEach((r, i) => {
+        if (r.value === "") return;
+        const left = ws[i].hidden ? 0 : (ws[i].value || ws[i].placeholder.replace("kg", "") || 0);
+        sets.push({ exercise: d.dataset.ex, set_no: i + 1, reps: r.value, weight_kg: left, weight2_kg: w2s[i] ? (w2s[i].value || left) : null });
+      });
     });
     if (!sets.length) { out.textContent = "Enter reps for at least one set."; out.className = "exmsg err"; return false; }
     btn.disabled = true; out.textContent = "Saving…"; out.className = "exmsg";
@@ -422,7 +430,7 @@
     h.workouts.forEach((w) => {
       const it = el("div", "item"); const left = el("div");
       left.appendChild(el("b", null, `${niceDate(w.date)} · ${(P.labels && P.labels[w.day]) || "Day " + (w.day || "?")}`));
-      const by = {}; w.sets.forEach((s) => { (by[s.exercise] = by[s.exercise] || []).push(`${s.weight_kg ?? 0}×${s.reps}`); });
+      const by = {}; w.sets.forEach((s) => { (by[s.exercise] = by[s.exercise] || []).push((s.weight2_kg != null && s.weight2_kg !== s.weight_kg ? `L${s.weight_kg ?? 0}/R${s.weight2_kg}` : `${s.weight_kg ?? 0}`) + `×${s.reps}`); });
       left.appendChild(el("div", null, Object.entries(by).map(([k, v]) => `${k}: ${v.join(", ")}`).join(" · ")));
       if (w.note) left.appendChild(el("div", null, "Note: " + w.note));
       const del = el("button", null, "✕"); del.setAttribute("aria-label", "Delete workout");
