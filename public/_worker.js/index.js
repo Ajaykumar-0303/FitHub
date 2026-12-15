@@ -29,7 +29,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS stats_login_fail (ts INTEGER NOT NULL)`,
 ];
 let schemaReady = null;
-const ensureSchema = (env) => (schemaReady ||= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => { schemaReady = null; throw e; }));
+// weight2_kg = the right-hand dumbbell (weight_kg is the left); added to older databases here.
+const ensureSchema = (env) => (schemaReady ||= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)))
+  .then(() => env.DB.prepare("ALTER TABLE sets ADD COLUMN weight2_kg REAL").run().catch(() => null))
+  .catch((e) => { schemaReady = null; throw e; }));
 
 // ---------- helpers ----------
 const istNow = () => new Date(Date.now() + 330 * 60000);
@@ -191,19 +194,19 @@ async function api(request, env, path) {
     return json({ plan: ctx.plan, last: await lastPerformance(env, user), next: ctx.next, restToday: ctx.restToday });
   }
   if (path === "/api/workouts" && method === "GET") {
-    const rows = await all(env, `SELECT w.id, w.date, w.day, w.note, s.exercise, s.set_no, s.reps, s.weight_kg FROM workouts w
+    const rows = await all(env, `SELECT w.id, w.date, w.day, w.note, s.exercise, s.set_no, s.reps, s.weight_kg, s.weight2_kg FROM workouts w
       LEFT JOIN sets s ON s.workout_id = w.id WHERE w.user = ? ORDER BY w.date DESC, w.id DESC, s.id LIMIT 400`, user);
     const map = new Map();
     for (const r of rows) {
       if (!map.has(r.id)) map.set(r.id, { id: r.id, date: r.date, day: r.day, note: r.note, sets: [] });
-      if (r.exercise) map.get(r.id).sets.push({ exercise: r.exercise, set_no: r.set_no, reps: r.reps, weight_kg: r.weight_kg });
+      if (r.exercise) map.get(r.id).sets.push({ exercise: r.exercise, set_no: r.set_no, reps: r.reps, weight_kg: r.weight_kg, weight2_kg: r.weight2_kg });
     }
     return json({ workouts: [...map.values()].slice(0, 30) });
   }
   if (path === "/api/workouts" && method === "POST") {
     const date = isDate(body.date) ? body.date : istToday();
     const sets = (Array.isArray(body.sets) ? body.sets : []).slice(0, 80)
-      .map((s, i) => ({ exercise: str(s.exercise, 60), set_no: num(s.set_no, 1, 20) || i + 1, reps: num(s.reps, 0, 300), weight_kg: num(s.weight_kg, 0, 500) }))
+      .map((s, i) => ({ exercise: str(s.exercise, 60), set_no: num(s.set_no, 1, 20) || i + 1, reps: num(s.reps, 0, 300), weight_kg: num(s.weight_kg, 0, 500), weight2_kg: num(s.weight2_kg, 0, 500) }))
       .filter((s) => s.exercise && s.reps != null);
     if (!sets.length) return bad("Add at least one set with reps.");
     const plan = planForUser(user, await getProfile(env, user)).key;
@@ -215,7 +218,7 @@ async function api(request, env, path) {
     const names = [...new Set(sets.map((s) => s.exercise))];
     await env.DB.batch([
       ...names.map((n) => env.DB.prepare("DELETE FROM sets WHERE workout_id = ? AND exercise = ?").bind(w.id, n)),
-      ...sets.map((s) => env.DB.prepare("INSERT INTO sets (workout_id, exercise, set_no, reps, weight_kg) VALUES (?,?,?,?,?)").bind(w.id, s.exercise, s.set_no, s.reps, s.weight_kg)),
+      ...sets.map((s) => env.DB.prepare("INSERT INTO sets (workout_id, exercise, set_no, reps, weight_kg, weight2_kg) VALUES (?,?,?,?,?,?)").bind(w.id, s.exercise, s.set_no, s.reps, s.weight_kg, s.weight2_kg)),
     ]);
     return json({ ok: true, id: w.id });
   }
