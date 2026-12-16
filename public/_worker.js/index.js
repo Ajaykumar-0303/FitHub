@@ -37,6 +37,9 @@ let schemaReady = null;
 // weight2_kg = the right-hand dumbbell (weight_kg is the left); added to older databases here.
 const ensureSchema = (env) => (schemaReady ||= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)))
   .then(() => env.DB.prepare("ALTER TABLE sets ADD COLUMN weight2_kg REAL").run().catch(() => null))
+  // Money Ledger: which account an entry belongs to, and the target account of a transfer
+  .then(() => env.DB.prepare("ALTER TABLE money_entries ADD COLUMN acc TEXT").run().catch(() => null))
+  .then(() => env.DB.prepare("ALTER TABLE money_entries ADD COLUMN acc_to TEXT").run().catch(() => null))
   .catch((e) => { schemaReady = null; throw e; }));
 
 // ---------- helpers ----------
@@ -168,17 +171,19 @@ const idOf = (path) => num(path.split("/").pop(), 1, 1e12);
 const MONEY_ID = /^[A-Za-z0-9_-]{1,40}$/;
 function cleanMoney(b, id) {
   if (!b || typeof b !== "object" || !MONEY_ID.test(id)) return null;
-  const type = b.type === "income" ? "income" : b.type === "expense" ? "expense" : null;
+  const type = ["income", "expense", "transfer"].includes(b.type) ? b.type : null;
   const amount = num(b.amount, 0.01, 1e9);
   if (!type || amount == null || !isDate(b.date)) return null;
+  const acc = str(b.acc, 40) || "", accTo = type === "transfer" ? str(b.accTo, 40) || "" : "";
+  if (type === "transfer" && (!acc || !accTo || acc === accTo)) return null;
   const tags = (Array.isArray(b.tags) ? b.tags : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean).slice(0, 12);
   const ts = Number.isFinite(Number(b.ts)) && Number(b.ts) > 0 ? Math.round(Number(b.ts)) : Date.now();
-  return { id, type, amount: Math.round(amount * 100) / 100, date: b.date, catId: str(b.catId, 40) || "", category: str(b.category, 60) || "", note: str(b.note, 80) || "", tags, ts };
+  return { id, type, amount: Math.round(amount * 100) / 100, date: b.date, catId: str(b.catId, 40) || "", category: str(b.category, 60) || "", note: str(b.note, 80) || "", tags, ts, acc, accTo };
 }
-const moneyRow = (r) => ({ id: r.id, type: r.type, amount: r.amount, date: r.date, catId: r.cat_id || "", category: r.category || "", note: r.note || "", tags: (() => { try { return JSON.parse(r.tags || "[]"); } catch { return []; } })(), ts: r.ts || 0 });
+const moneyRow = (r) => ({ id: r.id, type: r.type, amount: r.amount, date: r.date, catId: r.cat_id || "", category: r.category || "", note: r.note || "", tags: (() => { try { return JSON.parse(r.tags || "[]"); } catch { return []; } })(), ts: r.ts || 0, acc: r.acc || "", accTo: r.acc_to || "" });
 const moneyUpsert = (env, user, e, verb = "INSERT OR REPLACE") => env.DB.prepare(
-  `${verb} INTO money_entries (user, id, type, amount, date, cat_id, category, note, tags, ts, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-  .bind(user, e.id, e.type, e.amount, e.date, e.catId, e.category, e.note, JSON.stringify(e.tags), e.ts, Date.now());
+  `${verb} INTO money_entries (user, id, type, amount, date, cat_id, category, note, tags, ts, updated, acc, acc_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  .bind(user, e.id, e.type, e.amount, e.date, e.catId, e.category, e.note, JSON.stringify(e.tags), e.ts, Date.now(), e.acc, e.accTo);
 
 async function moneyApi(request, env, user, path, body) {
   const method = request.method;
@@ -191,7 +196,7 @@ async function moneyApi(request, env, user, path, body) {
   const m = path.match(/^\/api\/money\/entries\/([^/]+)$/);
   if (m && method === "PUT") {
     const e = cleanMoney(body, decodeURIComponent(m[1]));
-    if (!e) return bad("That entry is not valid (needs a type, an amount above zero and a date).");
+    if (!e) return bad("That entry is not valid (needs a type, an amount above zero and a date; a transfer needs two different accounts).");
     await moneyUpsert(env, user, e).run();
     return json({ ok: true });
   }
