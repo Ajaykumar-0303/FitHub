@@ -319,6 +319,8 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
       <div class="toolbar">
         <h2>Details</h2>
         <input class="search" id="search" type="search" placeholder="Search descriptions, categories or tags" aria-label="Search entries">
+        <div class="row2"><div class="field"><label for="rgFrom">From</label><input id="rgFrom" type="date"></div><div class="field"><label for="rgTo">To</label><input id="rgTo" type="date"></div></div>
+        <div class="filterbar" id="rgBar" hidden><b id="rgSum"></b><button class="textbtn" type="button" id="rgClear">Back to month</button></div>
         <div class="chips" id="tagFilter"></div>
         <div class="filterbar" id="catFilter" hidden></div>
       </div>
@@ -430,7 +432,7 @@ const DEFAULTS={
 };
 const clone=o=>JSON.parse(JSON.stringify(o));
 
-const S={entries:[],settings:clone(DEFAULTS),month:todayStr().slice(0,7),tab:"sheet",filterCat:null,filterTag:null,search:"",user:null};
+const S={entries:[],settings:clone(DEFAULTS),month:todayStr().slice(0,7),tab:"sheet",filterCat:null,filterTag:null,search:"",from:"",to:"",user:null};
 let readyResolve;S.ready=new Promise(r=>readyResolve=r);
 
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
@@ -643,13 +645,18 @@ function renderDetails(){
   if(fc){cf.hidden=false;cf.innerHTML=`<b>${esc(fc.emoji)} ${esc(fc.name)}</b><button class="textbtn" type="button" id="fcAdd">+ Add</button><button class="textbtn" type="button" id="fcEdit">Edit</button><button class="textbtn" type="button" id="fcClear" aria-label="Clear category filter">✕</button>`}
   else{cf.hidden=true;cf.innerHTML=""}
   const q=S.search.trim().toLowerCase();
-  const list=entriesIn(S.month).filter(e=>{
+  const ranged=!!(S.from||S.to);
+  const base=ranged?S.entries.filter(e=>valid(e)&&(!S.from||e.date>=S.from)&&(!S.to||e.date<=S.to)):entriesIn(S.month);
+  if($("rgFrom").value!==(S.from||""))$("rgFrom").value=S.from||"";if($("rgTo").value!==(S.to||""))$("rgTo").value=S.to||"";
+  const list=base.filter(e=>{
     const c=catOf(e);
     if(S.filterCat&&c.id!==S.filterCat)return false;
     if(S.filterTag&&!(e.tags||[]).includes(S.filterTag))return false;
     if(q&&!((e.note||"").toLowerCase().includes(q)||c.name.toLowerCase().includes(q)||(e.tags||[]).some(g=>g.toLowerCase().includes(q))))return false;
     return true;
   });
+  let rin=0,rout=0;list.forEach(e=>{if(e.type==="income")rin+=e.amount;else if(e.type==="expense")rout+=e.amount});
+  $("rgBar").hidden=!ranged;$("rgSum").textContent=`${list.length} entries · In ${fmt(rin,{whole:1})} · Out ${fmt(rout,{whole:1})}`;
   const by={};list.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
   const keys=Object.keys(by).sort().reverse();
   if(!keys.length){$("days").innerHTML=`<div class="empty"><strong>${q||S.filterCat||S.filterTag?"No matching entries":"No entries for "+esc(monthLabel(S.month))}</strong>${q||S.filterCat||S.filterTag?"Try another search or clear the filter.":"Tap + to log your first expense."}</div>`;return}
@@ -1077,7 +1084,7 @@ function donut(items){
 function renderHome(){
   const bal=balances();const total=S.settings.accounts.reduce((a,x)=>a+bal[x.id],0);
   const f=freeInfo(S.month);const t=f.t;
-  let h=`<div class="bal"><div><div class="lbl">Total balance</div><p class="big num">${total<0?"−":""}${esc(fmt(Math.abs(total)))}</p></div>
+  let h=`<div class="bal"><div><div class="lbl">Net worth</div><p class="big num">${total<0?"−":""}${esc(fmt(Math.abs(total)))}</p></div>
     <div class="accs">${S.settings.accounts.map(a=>`<button type="button" class="acc" data-editacc="${esc(a.id)}"><small>${esc(a.emoji)} ${esc(a.name)}</small><b class="num">${bal[a.id]<0?"−":""}${esc(fmt(Math.abs(bal[a.id]),{whole:1}))}</b></button>`).join("")}</div>
     <div class="balactions"><button type="button" id="hmXfer">⇄ Transfer</button><button type="button" id="hmAcc">+ Account</button></div></div>`;
   h+=`<div class="trio"><div class="mini"><div class="k">Income</div><div class="v num inc">${esc(fmt(t.inc,{whole:1}))}</div></div><div class="mini"><div class="k">Spent</div><div class="v num exp">${esc(fmt(t.exp,{whole:1}))}</div></div><div class="mini"><div class="k">Net</div><div class="v num ${t.inc-t.exp<0?"exp":"inc"}">${t.inc-t.exp<0?"−":""}${esc(fmt(Math.abs(t.inc-t.exp),{whole:1}))}</div></div></div>`;
@@ -1150,7 +1157,10 @@ function shiftDayStr(ds,n){const[y,m,d]=ds.split("-").map(Number);const t=new Da
 /* ---------- more: wallets, goals, recurring ---------- */
 function renderMoreTop(){
   const bal=balances();
-  const a=`<div class="group"><div class="sec"><h3>Accounts</h3><button class="pill" id="mAcc" type="button">+ Account</button></div><div class="list">${S.settings.accounts.map(x=>`<button type="button" class="accrow" data-editacc="${esc(x.id)}"><span class="emo">${esc(x.emoji)}</span><span>${esc(x.name)}</span><span class="num">${esc(fmt(bal[x.id]))}</span></button>`).join("")}</div></div>`;
+  const kinds=[["pay","Payment accounts"],["card","Credit cards & loans"],["asset","Other assets"]];
+  const rows=k=>S.settings.accounts.filter(x=>(x.kind||"pay")===k);
+  const a=`<div class="group"><div class="sec"><h3>Accounts</h3><button class="pill" id="mAcc" type="button">+ Account</button></div><div class="list">${kinds.map(([k,label])=>{const r=rows(k);if(!r.length)return"";const sum=r.reduce((n,x)=>n+bal[x.id],0);
+    return `<div class="lihead" style="display:flex;justify-content:space-between"><span>${label}</span><span class="num">${esc(fmt(sum,{whole:1}))}</span></div>`+r.map(x=>`<button type="button" class="accrow" data-editacc="${esc(x.id)}"><span class="emo">${esc(x.emoji)}</span><span>${esc(x.name)}</span><span class="num ${bal[x.id]<0?"exp":""}">${esc(fmt(bal[x.id]))}</span></button>`).join("")}).join("")}</div></div>`;
   const g=`<div class="group"><div class="sec"><h3>Goals</h3><button class="pill" id="mGoal" type="button">+ Goal</button></div>${S.settings.goals.length?S.settings.goals.map(goalCard).join(""):`<div class="empty" style="padding:14px">Save for something: a trip, a phone, an emergency fund.</div>`}</div>`;
   const r=`<div class="group"><div class="sec"><h3>Recurring</h3><button class="pill" id="mRec" type="button">+ Recurring</button></div>${S.settings.recurring.length?`<div class="list">${S.settings.recurring.map(x=>{const c=catById(x.catId);return `<button type="button" class="recrow" data-rec="${esc(x.id)}"><span class="emo">${x.type==="income"?"💼":esc(c?c.emoji:"🔁")}</span><span>${esc(x.name)}<div class="csub">${x.day==="last"?"Last day":"Day "+esc(x.day)} of every month${x.active===false?" · paused":""}</div></span><span class="num ${x.type==="income"?"inc":"exp"}">${x.type==="income"?"+":"−"}${esc(fmt(x.amount,{whole:1}))}</span></button>`}).join("")}</div>`:`<div class="empty" style="padding:14px">Rent, subscriptions or salary: added for you on their day each month.</div>`}</div>`;
   const box=$("moreTop");box.innerHTML=a+g+r;
@@ -1166,13 +1176,15 @@ function openAccount(id){
   openModal(`<div class="shead"><h2>${isNew?"New account":"Edit account"}</h2></div>
     <div class="row2" style="grid-template-columns:80px 1fr"><div class="field"><label for="acEmoji">Icon</label><input id="acEmoji" type="text" maxlength="4" value="${esc(a.emoji)}" style="text-align:center;font-size:1.3rem"></div>
     <div class="field"><label for="acName">Name</label><input id="acName" type="text" maxlength="30" value="${esc(a.name)}" placeholder="e.g. HDFC savings"></div></div>
+    <div class="field"><label for="acKind">Type</label><select id="acKind"><option value="pay">Payment account (cash, bank, wallet)</option><option value="card">Credit card / loan</option><option value="asset">Other asset (gold, deposits, vehicle…)</option></select></div>
     <div class="field"><label for="acOpen">Starting balance</label><input id="acOpen" type="number" inputmode="decimal" step="0.01" value="${a.opening||""}" placeholder="0"></div>
-    <p class="hint2">Starting balance is what the account held before your first entry here. Balance = starting balance + income − spending ± transfers.</p>
+    <p class="hint2">For a credit card, enter what you owe as a negative starting balance (e.g. −5000). Starting balance is what the account held before your first entry here. Balance = starting balance + income − spending ± transfers.</p>
     <p class="err" id="acErr" hidden></p>
     <div class="btnrow">${isNew||S.settings.accounts.length<2?"":`<button class="btn danger" type="button" id="acDel">Delete</button>`}<span style="flex:1"></span><button class="btn" type="button" id="acCancel">Cancel</button><button class="btn primary" type="button" id="acSave">Save</button></div>`,()=>{
+    $("acKind").value=a.kind||"pay";
     $("acCancel").onclick=closeModal;
     $("acSave").onclick=()=>{const n=$("acName").value.trim();if(!n){const er=$("acErr");er.hidden=false;er.textContent="Give the account a name.";return}
-      const upd={id:a.id,name:n,emoji:$("acEmoji").value.trim()||"💳",opening:+$("acOpen").value||0};
+      const upd={id:a.id,name:n,emoji:$("acEmoji").value.trim()||"💳",opening:+$("acOpen").value||0,kind:$("acKind").value};
       if(isNew)S.settings.accounts.push(upd);else S.settings.accounts[S.settings.accounts.findIndex(x=>x.id===a.id)]=upd;
       saveSettings();closeModal();render();toast(isNew?"Account added":"Account saved")};
     if($("acDel"))$("acDel").onclick=e=>{const b=e.currentTarget;if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="Tap again: its entries move to the first account";return}
@@ -1341,6 +1353,9 @@ $("catFilter").addEventListener("click",e=>{
   else if(e.target.id==="fcAdd")openQuickAdd({catId:S.filterCat});
 });
 $("search").addEventListener("input",e=>{S.search=e.target.value;renderDetails()});
+$("rgFrom").onchange=e=>{S.from=e.target.value||"";renderDetails()};
+$("rgTo").onchange=e=>{S.to=e.target.value||"";renderDetails()};
+$("rgClear").onclick=()=>{S.from="";S.to="";renderDetails()};
 $("currency").onchange=e=>{S.settings.currency=e.target.value;saveSettings();render()};
 $("plan").addEventListener("change",e=>{S.settings.plan=Math.max(0,+e.target.value||0);saveSettings();render();toast("Budget saved")});
 $("newCat").onclick=()=>openCat(null);
