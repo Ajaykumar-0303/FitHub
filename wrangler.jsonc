@@ -5,7 +5,7 @@
   "compatibility_date": "2026-11-27",
   "observability": { "enabled": true },
   // The app's page and scripts; all data goes through /api/* which needs login
-  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/_worker.js/*", "/_routes.json", "/.assetsignore"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/money/api/*", "/_worker.js/*", "/_routes.json", "/.assetsignore"] },
   // Private database for training, food, body and coach data (created automatically on first deploy)
   "d1_databases": [{ "binding": "DB", "database_name": "personal-db" }],
   // Cloudflare Workers AI (Llama) for the coach and meal estimates

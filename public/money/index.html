@@ -1,0 +1,1045 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#163f4a">
+<meta name="color-scheme" content="light dark">
+<title>Money Ledger</title>
+<link rel="manifest" href="/money/manifest.webmanifest">
+<link rel="icon" href="/money/icon-192.png">
+<link rel="apple-touch-icon" href="/money/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Money">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+/* Layout: a pocket money app. Deep-teal summary band (month, free to spend), tabbed body (Sheet / Details / Insights / Profile), fixed tab bar, floating add button, bottom-sheet pop-ups for quick add. Max 640px. */
+:root{
+  --bg:#f2f5f4; --surface:#ffffff; --sunk:#e7eceb; --fg:#15201e; --muted:#5b6a67; --line:#d3dbd9;
+  --accent:#1f5563; --accent-fg:#ffffff; --accent-soft:#d9eaee;
+  --hero:#163f4a; --hero-fg:#f1f7f6; --hero-muted:#a9c5c8; --hero-track:#2b5a66; --hero-btn:#21505c;
+  --inc:#1c7a49; --inc-soft:#ddf1e5; --exp:#b3402e; --exp-soft:#f8e2de; --warn:#a86a10;
+  --scrim:rgba(10,20,22,.45);
+  --f-display:ui-serif, "New York", Georgia, serif;
+  --f-body:-apple-system, system-ui, "Segoe UI", sans-serif;
+  --f-num:ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1514; --surface:#172020; --sunk:#202a29; --fg:#e5edeb; --muted:#93a3a0; --line:#2b3836;
+  --accent:#7cc1d1; --accent-fg:#0b1a1e; --accent-soft:#1c3438;
+  --hero:#112e35; --hero-fg:#eaf4f3; --hero-muted:#8fb0b4; --hero-track:#244a53; --hero-btn:#1a3d45;
+  --inc:#5fcf8f; --inc-soft:#173225; --exp:#f08a77; --exp-soft:#3a1f1a; --warn:#e2a64a; --scrim:rgba(0,0,0,.6); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1514; --surface:#172020; --sunk:#202a29; --fg:#e5edeb; --muted:#93a3a0; --line:#2b3836;
+  --accent:#7cc1d1; --accent-fg:#0b1a1e; --accent-soft:#1c3438;
+  --hero:#112e35; --hero-fg:#eaf4f3; --hero-muted:#8fb0b4; --hero-track:#244a53; --hero-btn:#1a3d45;
+  --inc:#5fcf8f; --inc-soft:#173225; --exp:#f08a77; --exp-soft:#3a1f1a; --warn:#e2a64a; --scrim:rgba(0,0,0,.6); color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+img{max-width:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.45;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--hero)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.inner{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.muted{color:var(--muted)}
+.inc{color:var(--inc)} .exp{color:var(--exp)}
+
+/* hero */
+.hero{background:var(--hero);color:var(--hero-fg);border-radius:0 0 22px 22px}
+.hero .inner{padding-block:14px 18px;display:flex;flex-direction:column;gap:10px}
+.monthnav{display:flex;align-items:center;justify-content:center;gap:14px}
+.monthnav h1{font-family:var(--f-body);font-weight:600;font-size:1.05rem;margin:0;min-width:10ch;text-align:center}
+.hbtn{width:34px;height:34px;border-radius:50%;border:0;background:var(--hero-btn);color:var(--hero-fg);font-size:1.1rem;display:grid;place-items:center}
+.hero .lbl{font-size:.8rem;color:var(--hero-muted)}
+.free{font-family:var(--f-display);font-size:2.4rem;line-height:1.05;margin:0;overflow-wrap:anywhere}
+.free.neg{color:#ffb4a6}
+.htrack{height:8px;border-radius:4px;background:var(--hero-track);overflow:hidden}
+.htrack span{display:block;height:100%;background:var(--hero-fg);border-radius:4px}
+.hrow{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:.84rem;color:var(--hero-muted)}
+.hrow b{color:var(--hero-fg);font-weight:600}
+.movebtn{height:40px;border:0;border-radius:10px;background:var(--hero-btn);color:var(--hero-fg);font-weight:600;font-size:.9rem}
+.hero.slim .big-only{display:none}
+.status{font-size:.74rem;color:var(--hero-muted);text-align:center}
+
+main .inner{padding-block:16px 24px;display:flex;flex-direction:column;gap:18px}
+.tab[hidden]{display:none}
+h2{font-family:var(--f-display);font-weight:400;font-size:1.2rem;margin:0}
+h3{font-size:.95rem;font-weight:700;margin:0}
+
+/* groups & cards */
+.group{display:flex;flex-direction:column;gap:8px}
+.ghead{display:flex;align-items:center;gap:8px}
+.ghead h3{flex:1}
+.gsum{font-size:.82rem;color:var(--muted)}
+.pill{height:28px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:.8rem;padding:0 12px;white-space:nowrap}
+.cardbtn{align-items:center;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.cardbtn:hover{border-color:var(--accent)}
+.cname{font-weight:600;overflow-wrap:anywhere}
+.csub{font-size:.78rem;color:var(--muted)}
+.camt{text-align:right;font-weight:600}
+.camt small{display:block;font-family:var(--f-body);font-weight:400;font-size:.74rem;color:var(--muted)}
+.cbar{grid-column:1/-1;height:5px;border-radius:3px;background:var(--sunk);overflow:hidden;margin-top:6px}
+.cbar span{display:block;height:100%;background:var(--accent)}
+.cbar span.over{background:var(--exp)} .cbar span.near{background:var(--warn)}
+.cardbtn.zero .camt{color:var(--muted);font-weight:400}
+
+/* details */
+.toolbar{display:flex;flex-direction:column;gap:10px}
+.search{font-size:16px;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:0 12px;width:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{height:30px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:0 11px;font-size:.82rem;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.filterbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--accent-soft);border-radius:12px;padding:10px 12px}
+.filterbar b{flex:1;min-width:0}
+.textbtn{border:0;background:none;color:var(--accent);font-weight:600;font-size:.85rem;padding:4px}
+.days{display:flex;flex-direction:column;gap:12px}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.dayhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 14px;background:var(--sunk);font-size:.84rem}
+.dayhead .tot{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.entry{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 14px}
+.entry:first-of-type{border-top:0}
+.entry:hover{background:var(--sunk)}
+.emo{width:34px;height:34px;border-radius:10px;background:var(--sunk);display:grid;place-items:center;font-size:1.05rem}
+.etitle{font-weight:600;font-size:.92rem;overflow-wrap:anywhere}
+.emeta{font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:.72rem;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:1px 7px;margin:2px 4px 0 0;font-weight:600}
+.eamt{font-weight:600;white-space:nowrap}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:22px 16px;text-align:center;color:var(--muted)}
+.empty strong{display:block;color:var(--fg);font-family:var(--f-display);font-weight:400;font-size:1.1rem;margin-bottom:4px}
+
+/* insights */
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
+.kpi .k{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.kpi .v{font-size:1.1rem;font-weight:600;overflow-wrap:anywhere}
+.kpi .d{font-size:.78rem}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.panel svg{display:block;width:100%;height:auto}
+.legend{display:flex;gap:14px;font-size:.78rem;color:var(--muted);flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.hbars{display:flex;flex-direction:column;gap:9px}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:.86rem}
+.hb .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
+.hb .bar span{display:block;height:100%;background:var(--accent);border-radius:3px}
+.hb small{color:var(--muted);margin-left:6px}
+
+/* profile */
+.form{display:flex;flex-direction:column;gap:12px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label,.flabel{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.field input,.field select{font-size:16px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:100%;min-width:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.list{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left;width:100%}
+.li:first-child{border-top:0}
+.li:hover{background:var(--sunk)}
+.li .r{font-size:.82rem;color:var(--muted)}
+.lihead{padding:8px 14px;background:var(--sunk);font-size:.74rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btn{height:42px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0 14px;font-weight:600;font-size:.9rem}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.danger{color:var(--exp)}
+.btn.danger.arm{background:var(--exp);color:#fff;border-color:var(--exp)}
+.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+code{font-family:var(--f-num);font-size:.85em;background:var(--sunk);padding:1px 5px;border-radius:5px}
+
+/* tab bar & fab */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.tabbar .tb{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+.tabbar button{border:0;background:none;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:.72rem;color:var(--muted);font-weight:600}
+.tabbar button svg{width:22px;height:22px}
+.tabbar button[aria-current="page"]{color:var(--accent)}
+.fab{position:fixed;z-index:16;right:max(18px,calc(env(safe-area-inset-right,0px) + 18px));bottom:calc(72px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);font-size:2rem;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.25);display:grid;place-items:center}
+
+/* sheets */
+.scrim{position:fixed;inset:0;z-index:30;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--surface);width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:16px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));max-height:92%;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+@media (min-width:560px){.scrim{align-items:center}.sheet{border-radius:20px}}
+.shead{display:flex;align-items:center;gap:10px}
+.shead h2{flex:1;font-size:1.15rem}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--sunk);border-radius:10px;padding:3px;gap:3px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:7px;font-weight:600;color:var(--muted);font-size:.88rem}
+.seg button[aria-pressed="true"].e{background:var(--exp-soft);color:var(--exp)}
+.seg button[aria-pressed="true"].i{background:var(--inc-soft);color:var(--inc)}
+.amountbox{background:var(--sunk);border-radius:14px;padding:14px;text-align:center;font-family:var(--f-num);font-size:2.2rem;font-weight:600;min-height:72px;overflow-wrap:anywhere}
+.amountbox .cur{color:var(--muted);font-size:1.4rem;margin-right:4px}
+.keypad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.keypad button.op{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.amountbox .res{display:block;font-size:1rem;color:var(--muted);margin-top:4px}
+.amountbox .res.bad{color:var(--exp)}
+.keypad button{height:52px;border:0;border-radius:12px;background:var(--sunk);font-size:1.35rem;font-family:var(--f-num);font-weight:500}
+.keypad button:active{background:var(--line)}
+.datechip{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)}
+.datechip input{font-size:16px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px}
+.sactions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sactions .btn{height:48px;border-radius:12px}
+.notein{height:52px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;width:100%;font-size:1.05rem}
+.catlist{display:flex;flex-direction:column;gap:4px}
+.catlist .lihead{border-radius:8px;background:none;padding:6px 4px 2px}
+.catpick{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:var(--sunk);border-radius:12px;padding:12px 14px;font-weight:600}
+.catpick:hover{background:var(--accent-soft)}
+.newtag{display:flex;gap:6px}
+.newtag input{font-size:16px;flex:1;min-width:0;height:34px;border:1px solid var(--line);border-radius:999px;background:var(--bg);padding:0 12px;font-size:.85rem}
+.err{color:var(--exp);font-size:.85rem;margin:0}
+
+body.quick{padding-bottom:0}
+body.quick .hero,body.quick main,body.quick .tabbar,body.quick .fab,body.quick::before{display:none}
+body.quick .scrim{background:var(--bg);align-items:stretch}
+body.quick .sheet{max-width:520px;margin:0 auto;border-radius:0;max-height:none;min-height:100%;background:var(--bg);padding-top:12px;animation:none}
+body.quick .keypad button{height:58px;font-size:1.5rem}
+body.quick .amountbox{font-size:2.6rem;min-height:96px;display:flex;flex-direction:column;justify-content:center}
+.done{display:flex;flex-direction:column;gap:14px;align-items:stretch;text-align:center;padding-top:12px}
+.done .tick{width:56px;height:56px;border-radius:50%;background:var(--inc-soft);color:var(--inc);display:grid;place-items:center;font-size:1.8rem;margin:0 auto}
+.done .amt{font-family:var(--f-display);font-size:2.2rem;margin:0}
+.done .stats{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 14px;text-align:left}
+.done .stats div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.done .stats div:first-child{border-top:0}
+.done .hint{font-size:.85rem;color:var(--muted);margin:0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:.88rem;font-weight:600;z-index:40;max-width:calc(100% - 32px);text-align:center}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}}
+.login{position:fixed;inset:0;z-index:60;background:var(--bg);display:grid;place-items:center;padding:20px}
+.login form{width:100%;max-width:360px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.login .logo{width:56px;height:56px;border-radius:16px;background:var(--hero);color:#fff;display:grid;place-items:center;font-size:1.7rem}
+.login h2{font-size:1.4rem}
+.sync{font-size:.74rem;text-align:center}
+.sync.bad{color:#ffb4a6}
+.backlink{display:block;text-align:center;color:var(--muted);font-size:.85rem;padding:6px}
+textarea.paste{font:inherit;font-size:14px;width:100%;min-height:84px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);padding:10px}
+</style>
+</head>
+<body>
+<div id="login" class="login" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<header class="hero" id="hero">
+  <div class="inner">
+    <div class="monthnav">
+      <button class="hbtn" id="prev" aria-label="Previous month">‹</button>
+      <h1 id="monthTitle">November 2026</h1>
+      <button class="hbtn" id="next" aria-label="Next month">›</button>
+    </div>
+    <div class="big-only">
+      <div class="lbl">Free to spend</div>
+      <p class="free num" id="free">₹0.00</p>
+    </div>
+    <div class="htrack big-only" aria-hidden="true"><span id="hfill" style="width:0"></span></div>
+    <div class="hrow"><span><b class="num" id="hSpent">₹0</b> spent</span><span id="hPlan">Set a monthly budget in Profile</span></div>
+    <button class="movebtn big-only" id="moveBtn" type="button">⇄ Move money</button>
+    <div class="status" id="status">Connecting to your saved entries…</div>
+  </div>
+</header>
+
+<main>
+  <div class="inner">
+    <!-- SHEET -->
+    <section class="tab" id="tab-sheet">
+      <div id="groups" style="display:flex;flex-direction:column;gap:20px"></div>
+    </section>
+
+    <!-- DETAILS -->
+    <section class="tab" id="tab-details" hidden>
+      <div class="toolbar">
+        <h2>Details</h2>
+        <input class="search" id="search" type="search" placeholder="Search descriptions, categories or tags" aria-label="Search entries">
+        <div class="chips" id="tagFilter"></div>
+        <div class="filterbar" id="catFilter" hidden></div>
+      </div>
+      <div class="days" id="days"></div>
+    </section>
+
+    <!-- INSIGHTS -->
+    <section class="tab" id="tab-insights" hidden>
+      <h2>Insights</h2>
+      <div class="kpis" id="kpis"></div>
+      <div class="panel"><h3>Daily spending</h3><div id="dailyChart"></div><div class="legend" id="dailyNote"></div></div>
+      <div class="panel"><h3>Last 6 months</h3><div id="trendChart"></div><div class="legend"><span><i style="background:var(--inc)"></i>Income</span><span><i style="background:var(--exp)"></i>Spent</span></div></div>
+      <div class="panel"><h3>By category</h3><div class="hbars" id="catBars"></div></div>
+      <div class="panel"><h3>By tag</h3><div class="hbars" id="tagBars"></div></div>
+      <div class="panel"><h3>By weekday</h3><div id="weekChart"></div></div>
+      <div class="panel"><h3>Top things you paid for</h3><div class="hbars" id="topNotes"></div></div>
+    </section>
+
+    <!-- PROFILE -->
+    <section class="tab" id="tab-profile" hidden>
+      <h2>Profile</h2>
+      <div class="panel form">
+        <div class="row2">
+          <div class="field"><label for="currency">Currency</label><select id="currency"></select></div>
+          <div class="field"><label for="plan">Monthly budget</label><input id="plan" type="number" inputmode="decimal" min="0" step="1" placeholder="e.g. 40000"></div>
+        </div>
+        <p class="muted" style="margin:0;font-size:.84rem">Free to spend uses the income you log each month. If you haven't logged any income yet, it uses this budget instead.</p>
+      </div>
+      <div class="ghead"><h3>Categories &amp; targets</h3><button class="pill" id="newCat" type="button">+ Category</button><button class="pill" id="newGroup" type="button">+ Group</button></div>
+      <div class="list" id="catList"></div>
+      <div class="ghead"><h3>Tags</h3><button class="pill" id="newTagBtn" type="button">+ Tag</button></div>
+      <div class="list" id="tagList"></div>
+      <div class="panel">
+        <h3>Export</h3>
+        <div class="btnrow"><button class="btn" id="expMonth" type="button">This month (CSV)</button><button class="btn" id="expAll" type="button">All entries (CSV)</button></div>
+        <p class="muted" id="expNote" style="margin:0;font-size:.84rem"></p>
+      </div>
+      <div class="panel">
+        <h3>Your data</h3>
+        <p class="muted" style="margin:0;font-size:.88rem">Saved in your private database and kept on this phone too, so it works offline and syncs when you are back online. Only you can see it. Export a CSV now and then as a backup.</p>
+      </div>
+      <div class="panel">
+        <h3>Import from the old app</h3>
+        <p class="muted" style="margin:0;font-size:.84rem">Choose a CSV or the old <code>data.json</code>, or paste its text. Importing the same file twice is safe: entries already here are skipped.</p>
+        <input type="file" id="impFile" accept=".json,.csv,.txt,application/json,text/csv,text/plain">
+        <textarea class="paste" id="impText" placeholder="…or paste the text here"></textarea>
+        <div class="btnrow"><button class="btn primary" id="impGo" type="button">Import</button></div>
+        <p class="muted" id="impNote" style="margin:0;font-size:.84rem"></p>
+      </div>
+      <div class="panel">
+        <h3>Account</h3>
+        <div class="btnrow"><button class="btn" id="signOut" type="button">Sign out</button></div>
+        <a class="backlink" href="/sites/">← All my sites</a>
+      </div>
+    </section>
+  </div>
+</main>
+
+<button class="fab" id="fab" type="button" aria-label="Add an entry">+</button>
+
+<nav class="tabbar" aria-label="Sections"><div class="tb">
+  <button type="button" data-tab="sheet" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Sheet</button>
+  <button type="button" data-tab="details"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Details</button>
+  <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Insights</button>
+  <button type="button" data-tab="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profile</button>
+</div></nav>
+
+<div id="modalRoot"></div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const todayStr=()=>{const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}`}; // read fresh each time, so the app stays right past midnight
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const CURRENCIES=["INR","USD","EUR","GBP","AED","SAR","SGD","CAD","AUD","PKR","BDT","LKR","NPR","JPY","CNY"];
+const TABS=["sheet","details","insights","profile"];
+
+const DEFAULTS={
+  currency:"INR", plan:0,
+  groups:[{id:"ess",name:"Essentials"},{id:"life",name:"Lifestyle"},{id:"subs",name:"Subscriptions"},{id:"other",name:"Other"}],
+  cats:[
+    {id:"groceries",name:"Groceries",emoji:"🛒",group:"ess",type:"expense",target:0},
+    {id:"rent",name:"Rent & housing",emoji:"🏠",group:"ess",type:"expense",target:0},
+    {id:"bills",name:"Bills & utilities",emoji:"💡",group:"ess",type:"expense",target:0},
+    {id:"transport",name:"Transport & fuel",emoji:"⛽",group:"ess",type:"expense",target:0},
+    {id:"health",name:"Health",emoji:"💊",group:"ess",type:"expense",target:0},
+    {id:"eatout",name:"Eating out",emoji:"🍽️",group:"life",type:"expense",target:0},
+    {id:"snacks",name:"Chai & snacks",emoji:"☕",group:"life",type:"expense",target:0},
+    {id:"shopping",name:"Shopping",emoji:"🛍️",group:"life",type:"expense",target:0},
+    {id:"fun",name:"Entertainment",emoji:"🎬",group:"life",type:"expense",target:0},
+    {id:"family",name:"Family & gifts",emoji:"🎁",group:"life",type:"expense",target:0},
+    {id:"mobile",name:"Mobile & internet",emoji:"📱",group:"subs",type:"expense",target:0},
+    {id:"ott",name:"Streaming & apps",emoji:"🎵",group:"subs",type:"expense",target:0},
+    {id:"other",name:"Other",emoji:"📦",group:"other",type:"expense",target:0},
+    {id:"salary",name:"Salary",emoji:"💼",group:"",type:"income",target:0},
+    {id:"freelance",name:"Freelance",emoji:"🧾",group:"",type:"income",target:0},
+    {id:"business",name:"Business",emoji:"🏪",group:"",type:"income",target:0},
+    {id:"giftin",name:"Gift received",emoji:"🎉",group:"",type:"income",target:0},
+    {id:"interest",name:"Interest & returns",emoji:"📈",group:"",type:"income",target:0},
+    {id:"refund",name:"Refund",emoji:"↩️",group:"",type:"income",target:0}
+  ],
+  tags:["Work","Trip","Weekend","Splitwise","Cash","UPI"]
+};
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+const S={entries:[],settings:clone(DEFAULTS),month:todayStr().slice(0,7),tab:"sheet",filterCat:null,filterTag:null,search:"",user:null};
+let readyResolve;S.ready=new Promise(r=>readyResolve=r);
+
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+
+/* ---------- helpers ---------- */
+function fmt(n,opts){
+  const c=S.settings.currency;
+  try{return new Intl.NumberFormat(c==="INR"?"en-IN":undefined,{style:"currency",currency:c,maximumFractionDigits:(opts&&opts.whole)||c==="JPY"?0:2,minimumFractionDigits:(opts&&opts.whole)||c==="JPY"?0:2}).format(n)}
+  catch(e){return c+" "+n.toFixed(2)}
+}
+function curSymbol(){try{return (0).toLocaleString("en-IN",{style:"currency",currency:S.settings.currency,maximumFractionDigits:0}).replace(/[\d\s.,]/g,"")}catch(e){return S.settings.currency}}
+function monthLabel(ym){const[y,m]=ym.split("-").map(Number);return new Date(y,m-1,1).toLocaleDateString(undefined,{month:"long",year:"numeric"})}
+function shortMonth(ym){const[y,m]=ym.split("-").map(Number);return new Date(y,m-1,1).toLocaleDateString(undefined,{month:"short"})}
+function shiftMonth(ym,d){const[y,m]=ym.split("-").map(Number);const t=new Date(y,m-1+d,1);return `${t.getFullYear()}-${pad(t.getMonth()+1)}`}
+function daysIn(ym){const[y,m]=ym.split("-").map(Number);return new Date(y,m,0).getDate()}
+function dayLabel(ds){const[y,m,d]=ds.split("-").map(Number);const t=new Date(y,m-1,d);const l=t.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});return ds===todayStr()?"Today · "+l:l}
+function catById(id){return S.settings.cats.find(c=>c.id===id)}
+function catOf(e){
+  return catById(e.catId)||S.settings.cats.find(c=>c.name===e.category&&c.type===e.type)
+    ||(e.type==="income"?{id:"_inc",name:e.category||"Income",emoji:"💰",type:"income",group:""}:catById("other")||{id:"other",name:e.category||"Other",emoji:"📦",group:"other",type:"expense"});
+}
+function valid(e){return typeof e.date==="string"&&typeof e.amount==="number"&&isFinite(e.amount)}
+function entriesIn(ym){return S.entries.filter(e=>valid(e)&&e.date.slice(0,7)===ym)}
+function totals(ym){
+  const t={inc:0,exp:0,byCat:{},byTag:{}};
+  entriesIn(ym).forEach(e=>{
+    if(e.type==="income"){t.inc+=e.amount;return}
+    t.exp+=e.amount;const c=catOf(e).id;t.byCat[c]=(t.byCat[c]||0)+e.amount;
+    (e.tags||[]).forEach(g=>t.byTag[g]=(t.byTag[g]||0)+e.amount);
+  });
+  return t;
+}
+function freeInfo(ym){
+  const t=totals(ym);const plan=t.inc>0?t.inc:(+S.settings.plan||0);
+  let reserved=0;
+  S.settings.cats.filter(c=>c.type==="expense").forEach(c=>{const sp=t.byCat[c.id]||0;reserved+=c.target>0?Math.max(c.target,sp):sp});
+  return {t,plan,free:plan-reserved,source:t.inc>0?"income":(plan>0?"budget":"none")};
+}
+function toast(msg){const t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>{t.hidden=true},3200)}
+
+/* ---------- storage: saved in the cloud database, kept on this device too ---------- */
+const API="api/";
+const Q_KEY="money.queue";
+let queue=[];try{queue=JSON.parse(ls(Q_KEY)||"[]")}catch(e){}
+const persistQueue=()=>ls(Q_KEY,JSON.stringify(queue));
+const cacheKey=()=>"money.cache."+S.user;
+function saveLocal(){if(S.user)ls(cacheKey(),JSON.stringify({entries:S.entries,settings:S.settings}))}
+function loadCache(){
+  try{const c=JSON.parse(ls(cacheKey())||"null");if(c){S.entries=Array.isArray(c.entries)?c.entries:[];S.settings=mergeSettings(c.settings);return true}}catch(e){}
+  return false;
+}
+function updateStatus(){
+  const st=$("status");if(!st)return;
+  st.hidden=false;
+  if(queue.length){st.textContent=queue.length+(queue.length===1?" change":" changes")+" waiting to sync…";st.className="status sync"}
+  else if(!navigator.onLine){st.textContent="Offline · changes are kept on this phone";st.className="status sync"}
+  else{st.textContent=S.user?"Synced ✓ · signed in as "+S.user:"";st.className="status sync"}
+}
+async function call(method,path,body){
+  const r=await fetch(API+path,{method,headers:{"content-type":"application/json","x-client-date":todayStr()},body:body==null?undefined:JSON.stringify(body),cache:"no-store"});
+  if(r.status===401){showLogin();throw Object.assign(new Error("Please sign in."),{auth:true})}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(d.error||("HTTP "+r.status)),{status:r.status});
+  return d;
+}
+let flushing=false;
+async function flush(){
+  if(flushing||!S.user)return;flushing=true;
+  try{
+    while(queue.length){
+      const op=queue[0];
+      try{
+        if(op.k==="put")await call("PUT","entries/"+encodeURIComponent(op.id),op.entry);
+        else if(op.k==="del")await call("DELETE","entries/"+encodeURIComponent(op.id));
+        else if(op.k==="settings")await call("PUT","settings",{settings:op.settings});
+      }catch(e){
+        if(e.auth)break;
+        if(e.status&&e.status>=400&&e.status<500){queue.shift();persistQueue();toast("A change was rejected: "+e.message);continue}
+        break; // no network or server problem: keep it and try again later
+      }
+      queue.shift();persistQueue();
+    }
+  }finally{flushing=false;updateStatus()}
+}
+function enqueue(op){
+  // the newest change to the same entry (or to the settings) replaces older waiting ones
+  queue=queue.filter(q=>op.k==="settings"?q.k!=="settings":q.id!==op.id);
+  queue.push(op);persistQueue();updateStatus();flush();
+}
+function saveSettings(){saveLocal();enqueue({k:"settings",settings:clone(S.settings)})}
+async function addEntry(body){
+  const e={id:"m"+uid(),...body};
+  S.entries.push(e);saveLocal();enqueue({k:"put",id:e.id,entry:e});render();
+}
+async function saveEntry(id,body){
+  const e={id,...body};const i=S.entries.findIndex(x=>x.id===id);
+  if(i>=0)S.entries[i]=e;else S.entries.push(e);
+  saveLocal();enqueue({k:"put",id,entry:e});render();
+}
+async function deleteEntry(id){
+  S.entries=S.entries.filter(x=>x.id!==id);saveLocal();enqueue({k:"del",id});render();
+}
+function mergeSettings(d){
+  const s=Object.assign(clone(DEFAULTS),d||{});
+  if(!Array.isArray(s.cats)||!s.cats.length)s.cats=clone(DEFAULTS.cats);
+  if(!Array.isArray(s.groups)||!s.groups.length)s.groups=clone(DEFAULTS.groups);
+  if(!Array.isArray(s.tags))s.tags=clone(DEFAULTS.tags);
+  if(!CURRENCIES.includes(s.currency))CURRENCIES.push(s.currency);
+  return s;
+}
+
+/* ---------- sign in ---------- */
+function showLogin(msg){
+  const box=$("login");box.hidden=false;
+  box.innerHTML=`<form id="loginForm" autocomplete="on"><div class="logo" aria-hidden="true">₹</div><h2>Money Ledger</h2>
+    <p class="muted" style="margin:0">Private. Sign in with your FitHub name and password.</p>
+    <div class="field"><label for="lgUser">Name</label><input id="lgUser" autocomplete="username" autocapitalize="none" required></div>
+    <div class="field"><label for="lgPass">Password</label><input id="lgPass" type="password" autocomplete="current-password" required></div>
+    <p class="err" id="lgErr" ${msg?"":"hidden"}>${esc(msg||"")}</p>
+    <button class="btn primary" type="submit">Sign in</button><a class="backlink" href="/sites/">← All my sites</a></form>`;
+  $("loginForm").onsubmit=async ev=>{
+    ev.preventDefault();const er=$("lgErr");er.hidden=true;
+    try{
+      const r=await fetch(API+"login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({user:$("lgUser").value.trim(),password:$("lgPass").value})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){er.hidden=false;er.textContent=d.error||"Could not sign in.";return}
+      box.hidden=true;box.innerHTML="";connect();
+    }catch(e){er.hidden=false;er.textContent="Can't reach the server."}
+  };
+}
+async function signOut(){
+  try{await fetch(API+"logout",{method:"POST"})}catch(e){}
+  if(S.user)try{localStorage.removeItem(cacheKey())}catch(e){}
+  try{localStorage.removeItem("money.user");localStorage.removeItem(Q_KEY)}catch(e){}
+  location.reload();
+}
+async function loadRemote(){
+  await flush();
+  if(!queue.length){
+    try{const d=await call("GET","data");S.entries=Array.isArray(d.entries)?d.entries:[];S.settings=mergeSettings(d.settings);saveLocal()}
+    catch(e){if(e.auth)return;loadCache()}
+  }else loadCache();
+  readyResolve();render();updateStatus();
+}
+async function connect(){
+  let sess=null;
+  try{const r=await fetch(API+"session",{cache:"no-store"});if(r.ok)sess=await r.json()}catch(e){}
+  if(sess&&sess.user){S.user=sess.user;ls("money.user",sess.user);$("login").hidden=true;await loadRemote();return}
+  if(sess){showLogin();return}
+  const u=ls("money.user");
+  if(u){S.user=u;loadCache();readyResolve();render();updateStatus();return}
+  showLogin("You're offline. Connect once to sign in.");
+}
+window.addEventListener("online",()=>{flush().then(()=>{if(S.user&&!queue.length&&!$("scrim"))loadRemote()})});
+window.addEventListener("offline",updateStatus);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.user&&navigator.onLine&&!$("scrim")&&!QA)loadRemote()});
+
+/* ---------- render ---------- */
+function render(){
+  $("monthTitle").textContent=monthLabel(S.month);
+  renderHero();
+  if(S.tab==="sheet")renderSheet();
+  if(S.tab==="details")renderDetails();
+  if(S.tab==="insights")renderInsights();
+  if(S.tab==="profile")renderProfile();
+}
+function renderHero(){
+  const f=freeInfo(S.month);
+  $("hero").classList.toggle("slim",S.tab!=="sheet");
+  const fr=$("free");fr.textContent=(f.free<0?"−":"")+fmt(Math.abs(f.free));fr.classList.toggle("neg",f.free<0);
+  $("hSpent").textContent=fmt(f.t.exp);
+  $("hfill").style.width=f.plan>0?Math.min(100,f.t.exp/f.plan*100).toFixed(1)+"%":"0";
+  $("hPlan").innerHTML=f.source==="income"?`of <b class="num">${esc(fmt(f.plan))}</b> income`:f.source==="budget"?`of <b class="num">${esc(fmt(f.plan))}</b> budget`:"Log income or set a budget";
+}
+function catCard(c,spent){
+  const t=+c.target||0;let sub,bar="";
+  if(t>0){const left=t-spent;const p=spent/t;sub=left>=0?`Target ${fmt(t,{whole:1})} · ${fmt(left,{whole:1})} left`:`Target ${fmt(t,{whole:1})} · ${fmt(-left,{whole:1})} over`;
+    bar=`<div class="cbar"><span class="${p>1?"over":p>.85?"near":""}" style="width:${Math.min(100,p*100).toFixed(1)}%"></span></div>`}
+  else sub="";
+  return `<button type="button" class="cardbtn${spent?"":" zero"}" data-cat="${esc(c.id)}"><span><span class="cname">${esc(c.emoji)} ${esc(c.name)}</span>${sub?`<br><span class="csub">${esc(sub)}</span>`:""}</span><span class="camt num">${esc(fmt(spent))}<small>spent</small></span>${bar}</button>`;
+}
+function renderSheet(){
+  const t=totals(S.month);const g=$("groups");let h="";
+  S.settings.groups.forEach(gr=>{
+    const cats=S.settings.cats.filter(c=>c.type==="expense"&&c.group===gr.id);
+    const sum=cats.reduce((a,c)=>a+(t.byCat[c.id]||0),0);
+    h+=`<div class="group"><div class="ghead"><h3>${esc(gr.name)}</h3><span class="gsum num">${esc(fmt(sum))}</span><button class="pill" data-addcat="${esc(gr.id)}" type="button">+ Add</button></div>`+
+      (cats.length?cats.map(c=>catCard(c,t.byCat[c.id]||0)).join(""):`<div class="empty" style="padding:14px">No categories in this group yet.</div>`)+`</div>`;
+  });
+  const incCats=S.settings.cats.filter(c=>c.type==="income");const byInc={};
+  entriesIn(S.month).filter(e=>e.type==="income").forEach(e=>{const c=catOf(e);byInc[c.id]=(byInc[c.id]||0)+e.amount});
+  h+=`<div class="group"><div class="ghead"><h3>Income</h3><span class="gsum num inc">${esc(fmt(t.inc))}</span><button class="pill" data-addinc="1" type="button">+ Log income</button></div>`+
+    incCats.filter(c=>byInc[c.id]).map(c=>`<button type="button" class="cardbtn" data-cat="${esc(c.id)}"><span class="cname">${esc(c.emoji)} ${esc(c.name)}</span><span class="camt num inc">${esc(fmt(byInc[c.id]))}<small>received</small></span></button>`).join("")+
+    (t.inc?"":`<div class="empty" style="padding:14px">No income logged for ${esc(monthLabel(S.month))}. Log your salary so Free to spend is accurate.</div>`)+`</div>`;
+  g.innerHTML=h;
+}
+function renderDetails(){
+  const tf=$("tagFilter");
+  tf.innerHTML=S.settings.tags.length?`<button class="chip" type="button" data-tagf="" aria-pressed="${!S.filterTag}">All</button>`+S.settings.tags.map(g=>`<button class="chip" type="button" data-tagf="${esc(g)}" aria-pressed="${S.filterTag===g}">#${esc(g)}</button>`).join(""):"";
+  const cf=$("catFilter");const fc=S.filterCat&&catById(S.filterCat);
+  if(fc){cf.hidden=false;cf.innerHTML=`<b>${esc(fc.emoji)} ${esc(fc.name)}</b><button class="textbtn" type="button" id="fcAdd">+ Add</button><button class="textbtn" type="button" id="fcEdit">Edit</button><button class="textbtn" type="button" id="fcClear" aria-label="Clear category filter">✕</button>`}
+  else{cf.hidden=true;cf.innerHTML=""}
+  const q=S.search.trim().toLowerCase();
+  const list=entriesIn(S.month).filter(e=>{
+    const c=catOf(e);
+    if(S.filterCat&&c.id!==S.filterCat)return false;
+    if(S.filterTag&&!(e.tags||[]).includes(S.filterTag))return false;
+    if(q&&!((e.note||"").toLowerCase().includes(q)||c.name.toLowerCase().includes(q)||(e.tags||[]).some(g=>g.toLowerCase().includes(q))))return false;
+    return true;
+  });
+  const by={};list.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
+  const keys=Object.keys(by).sort().reverse();
+  if(!keys.length){$("days").innerHTML=`<div class="empty"><strong>${q||S.filterCat||S.filterTag?"No matching entries":"No entries for "+esc(monthLabel(S.month))}</strong>${q||S.filterCat||S.filterTag?"Try another search or clear the filter.":"Tap + to log your first expense."}</div>`;return}
+  $("days").innerHTML=keys.map(k=>{
+    const items=by[k].sort((a,b)=>(b.ts||0)-(a.ts||0));let di=0,de=0;items.forEach(e=>e.type==="income"?di+=e.amount:de+=e.amount);
+    return `<div class="day"><div class="dayhead"><b>${esc(dayLabel(k))}</b><span class="tot">${di?`<span class="num inc">+${esc(fmt(di))}</span>`:""}${de?`<span class="num exp">−${esc(fmt(de))}</span>`:""}</span></div>`+
+      items.map(e=>{const c=catOf(e);return `<button type="button" class="entry" data-edit="${esc(e.id)}"><span class="emo">${esc(c.emoji)}</span><span><div class="etitle">${esc(e.note||c.name)}</div><div class="emeta">${e.note?esc(c.name):""}${(e.tags||[]).map(g=>`<span class="tag">#${esc(g)}</span>`).join("")}</div></span><span class="eamt num ${e.type==="income"?"inc":"exp"}">${e.type==="income"?"+":"−"}${esc(fmt(e.amount))}</span></button>`}).join("")+`</div>`;
+  }).join("");
+}
+function svgBars(vals,labels,opts){
+  const n=vals.length,W=Math.max(300,n*(opts.bw+opts.gap)),H=110,base=88,max=Math.max(...vals.flat(),0);
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label)}"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
+  const step=W/n;
+  vals.forEach((v,i)=>{
+    const arr=Array.isArray(v)?v:[v];const bw=opts.bw/arr.length;
+    arr.forEach((x,j)=>{const h=max>0?(x/max)*(base-12):0;const X=i*step+(step-opts.bw)/2+j*bw;
+      s+=`<rect x="${X.toFixed(1)}" y="${(base-Math.max(h,x>0?2:0)).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${Math.max(h,x>0?2:0).toFixed(1)}" rx="2" fill="${opts.colors[j]}" opacity="${opts.hi===i||arr.length>1?1:.6}"><title>${esc(labels[i])}: ${esc(arr.map(fmtShort).join(" / "))}</title></rect>`});
+    if(opts.showLabel(i))s+=`<text x="${(i*step+step/2).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="9" fill="var(--muted)" font-family="ui-monospace, Menlo, monospace">${esc(labels[i])}</text>`;
+  });
+  return s+"</svg>";
+}
+function fmtShort(v){return fmt(v,{whole:1})}
+function hbar(name,v,max,extra){return `<div class="hb"><span>${name}${extra?`<small>${extra}</small>`:""}</span><span class="num">${esc(fmt(v))}</span><div class="bar"><span style="width:${max>0?(v/max*100).toFixed(1):0}%"></span></div></div>`}
+function renderInsights(){
+  const t=totals(S.month),prev=totals(shiftMonth(S.month,-1));
+  const isCur=S.month===todayStr().slice(0,7);const nd=daysIn(S.month);
+  const elapsed=isCur?+todayStr().slice(8,10):(S.month<todayStr().slice(0,7)?nd:0);
+  const avg=elapsed?t.exp/elapsed:0;
+  const delta=prev.exp>0?(t.exp-prev.exp)/prev.exp:null;
+  const saved=t.inc>0?(t.inc-t.exp)/t.inc:null;
+  $("kpis").innerHTML=
+    `<div class="kpi"><div class="k">Spent</div><div class="v num">${esc(fmt(t.exp))}</div><div class="d ${delta==null?"muted":delta>0?"exp":"inc"}">${delta==null?"No data for last month":(delta>0?"▲ ":"▼ ")+Math.abs(Math.round(delta*100))+"% vs "+esc(shortMonth(shiftMonth(S.month,-1)))}</div></div>`+
+    `<div class="kpi"><div class="k">Average / day</div><div class="v num">${elapsed?esc(fmt(avg)):"–"}</div><div class="d muted">${elapsed} of ${nd} days</div></div>`+
+    `<div class="kpi"><div class="k">Projected month</div><div class="v num">${isCur&&elapsed?esc(fmt(avg*nd)):esc(fmt(t.exp))}</div><div class="d muted">${isCur?"At this pace":"Final total"}</div></div>`+
+    `<div class="kpi"><div class="k">Saved</div><div class="v num ${saved!=null&&saved<0?"exp":""}">${saved==null?"–":Math.round(saved*100)+"%"}</div><div class="d muted">${saved==null?"Log income to see this":esc(fmt(t.inc-t.exp))+" left"}</div></div>`;
+  const per=new Array(nd).fill(0);entriesIn(S.month).forEach(e=>{if(e.type==="expense")per[+e.date.slice(8,10)-1]+=e.amount});
+  const mx=Math.max(...per);const hi=per.indexOf(mx);
+  $("dailyChart").innerHTML=svgBars(per,per.map((_,i)=>String(i+1)),{bw:7,gap:3,colors:["var(--accent)"],hi,label:"Spending per day",showLabel:i=>i===0||(i+1)%5===0||i===nd-1});
+  $("dailyNote").textContent=mx>0?`Biggest day: ${dayLabel(`${S.month}-${pad(hi+1)}`).replace("Today · ","")} · ${fmt(mx)}`:"No spending logged this month.";
+  const months=[];for(let i=5;i>=0;i--)months.push(shiftMonth(S.month,-i));
+  const tv=months.map(m=>{const x=totals(m);return[x.inc,x.exp]});
+  $("trendChart").innerHTML=svgBars(tv,months.map(shortMonth),{bw:28,gap:12,colors:["var(--inc)","var(--exp)"],label:"Income and spending, last 6 months",showLabel:()=>true});
+  const cats=Object.entries(t.byCat).sort((a,b)=>b[1]-a[1]);const cmax=cats.length?cats[0][1]:0;
+  $("catBars").innerHTML=cats.length?cats.map(([id,v])=>{const c=catById(id)||{name:"Other",emoji:"📦"};const tg=+c.target||0;return hbar(esc(c.emoji+" "+c.name),v,cmax,`${Math.round(v/t.exp*100)}%${tg?` · target ${esc(fmt(tg,{whole:1}))}`:""}`)}).join(""):`<span class="muted">Log an expense to see the breakdown.</span>`;
+  const tags=Object.entries(t.byTag).sort((a,b)=>b[1]-a[1]);
+  $("tagBars").innerHTML=tags.length?tags.map(([g,v])=>hbar("#"+esc(g),v,tags[0][1])).join(""):`<span class="muted">Add tags to your entries to group spending across categories.</span>`;
+  const wd=[0,0,0,0,0,0,0];entriesIn(S.month).forEach(e=>{if(e.type!=="expense")return;const[y,m,d]=e.date.split("-").map(Number);wd[(new Date(y,m-1,d).getDay()+6)%7]+=e.amount});
+  $("weekChart").innerHTML=svgBars(wd,["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],{bw:26,gap:14,colors:["var(--accent)"],hi:wd.indexOf(Math.max(...wd)),label:"Spending by weekday",showLabel:()=>true});
+  const notes={};entriesIn(S.month).forEach(e=>{if(e.type!=="expense"||!e.note)return;const k=e.note.trim();notes[k]=notes[k]||{v:0,n:0};notes[k].v+=e.amount;notes[k].n++});
+  const top=Object.entries(notes).sort((a,b)=>b[1].v-a[1].v).slice(0,6);
+  $("topNotes").innerHTML=top.length?top.map(([k,o])=>hbar(esc(k),o.v,top[0][1].v,o.n>1?o.n+"×":"")).join(""):`<span class="muted">Add a description when you log, and your top items appear here.</span>`;
+}
+function renderProfile(){
+  const sel=$("currency");if(!sel.options.length)CURRENCIES.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c==="INR"?"INR · Rupees (₹)":c;sel.appendChild(o)});
+  sel.value=S.settings.currency;
+  if(document.activeElement!==$("plan"))$("plan").value=S.settings.plan||"";
+  let h="";
+  S.settings.groups.forEach(g=>{
+    h+=`<button type="button" class="lihead li" data-editgroup="${esc(g.id)}" style="display:block">${esc(g.name)} · edit</button>`;
+    S.settings.cats.filter(c=>c.type==="expense"&&c.group===g.id).forEach(c=>{h+=`<button type="button" class="li" data-editcat="${esc(c.id)}"><span class="emo">${esc(c.emoji)}</span><span>${esc(c.name)}</span><span class="r num">${c.target>0?esc(fmt(c.target,{whole:1})):"No target"}</span></button>`});
+  });
+  h+=`<div class="lihead">Income</div>`;
+  S.settings.cats.filter(c=>c.type==="income").forEach(c=>{h+=`<button type="button" class="li" data-editcat="${esc(c.id)}"><span class="emo">${esc(c.emoji)}</span><span>${esc(c.name)}</span><span class="r">Edit</span></button>`});
+  $("catList").innerHTML=h;
+  $("tagList").innerHTML=S.settings.tags.length?S.settings.tags.map(g=>`<button type="button" class="li" data-edittag="${esc(g)}"><span class="emo">#</span><span>${esc(g)}</span><span class="r">Edit</span></button>`).join(""):`<div class="li" style="cursor:default"><span></span><span class="muted">No tags yet.</span><span></span></div>`;
+  $("expNote").textContent="Downloads a CSV file you can open in Numbers, Excel or Google Sheets.";
+}
+
+/* ---------- modals ---------- */
+function openModal(html,onBind){
+  $("modalRoot").innerHTML=`<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
+  $("scrim").addEventListener("click",e=>{if(e.target.id==="scrim"&&!S.quick)closeModal()});
+  onBind&&onBind();
+}
+function closeModal(){$("modalRoot").innerHTML="";document.removeEventListener("keydown",qaKeys);if(S.quick&&!S._saving)quickDone(null)}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("scrim")&&!S.quick)closeModal()});
+function quickDone(body,errMsg){
+  const ym=todayStr().slice(0,7);const t=totals(ym);const f=freeInfo(ym);
+  let td=0;S.entries.forEach(x=>{if(valid(x)&&x.date===todayStr()&&x.type==="expense")td+=x.amount});
+  const c=body&&catById(body.catId);
+  const head=body?`<div class="tick" aria-hidden="true">✓</div><p class="amt num ${body.type==="income"?"inc":""}">${esc(fmt(body.amount))}</p>
+      <div><b>${c?esc(c.emoji+" "+c.name):""}</b>${body.note?" · "+esc(body.note):""}${body.date!==todayStr()?`<div class="muted">📅 ${esc(dayLabel(body.date))}</div>`:""}${body.expr?`<div class="muted num">${esc(body.expr)}</div>`:""}${(body.tags||[]).length?`<div>${body.tags.map(g=>`<span class="tag">#${esc(g)}</span>`).join("")}</div>`:""}</div>`
+    :`<h2>${errMsg?esc(errMsg):"Nothing saved"}</h2>`;
+  $("modalRoot").innerHTML=`<div class="scrim"><div class="sheet" role="dialog" aria-modal="true"><div class="done">${head}
+    <div class="stats"><div><span>Spent today</span><b class="num">${esc(fmt(td))}</b></div><div><span>Spent this month</span><b class="num">${esc(fmt(t.exp))}</b></div>${f.plan>0?`<div><span>Free to spend</span><b class="num ${f.free<0?"exp":""}">${f.free<0?"−":""}${esc(fmt(Math.abs(f.free)))}</b></div>`:""}</div>
+    <div class="sactions"><button class="btn" type="button" id="qdDash">Open dashboard</button><button class="btn primary" type="button" id="qdAgain">Add another</button></div>
+    <p class="hint">Tap Close at the top to finish.</p></div></div></div>`;
+  $("qdAgain").onclick=()=>openQuickAdd();
+  $("qdDash").onclick=()=>{S.quick=false;document.body.classList.remove("quick");$("modalRoot").innerHTML="";setTab("sheet")};
+}
+
+/* quick add: amount -> description & tags -> category */
+let QA=null;
+function openQuickAdd(o){
+  o=o||{};
+  QA={step:"amount",type:o.type||(o.catId&&catById(o.catId)?catById(o.catId).type:"expense"),amount:"",note:"",tags:[],date:todayStr(),catId:o.catId||null};
+  renderQA();
+}
+function calc(input) {
+  const s = String(input == null ? "" : input).replace(/[₹,\s]/g, "").replace(/[×xX]/g, "*").replace(/÷/g, "/").replace(/[−–—]/g, "-");
+  if (!s) return NaN;
+  let i = 0;
+  const peek = () => s[i];
+  function num() {
+    const m = s.slice(i).match(/^(\d+\.?\d*|\.\d+)/);
+    if (!m) throw 0; i += m[0].length; return parseFloat(m[0]);
+  }
+  function factor() {
+    if (peek() === "-") { i++; return -factor(); }
+    if (peek() === "+") { i++; return factor(); }
+    if (peek() === "(") { i++; const v = expr(); if (peek() !== ")") throw 0; i++; return v; }
+    return num();
+  }
+  function term() {
+    let v = factor();
+    while (peek() === "*" || peek() === "/") { const op = s[i++]; const r = factor(); if (op === "/" && r === 0) throw 0; v = op === "*" ? v * r : v / r; }
+    return v;
+  }
+  function expr() {
+    let v = term();
+    while (peek() === "+" || peek() === "-") { const op = s[i++]; const r = term(); v = op === "+" ? v + r : v - r; }
+    return v;
+  }
+  try { const v = expr(); if (i !== s.length || !isFinite(v)) return NaN; return Math.round(v * 100) / 100; } catch (e) { return NaN; }
+}
+function hasOp(s) { return /[+\-*/×÷−]/.test(String(s).replace(/^[-−]/, "")); }
+
+function qaKeys(e){
+  if(!QA||QA.step!=="amount")return;
+  if(/^[0-9]$/.test(e.key)){qaPress(e.key);e.preventDefault()}
+  else if(e.key==="."||e.key===","){qaPress(".");e.preventDefault()}
+  else if("+-*/xX".includes(e.key)&&e.key.length===1){qaPress({"+":"+","-":"−","*":"×","x":"×","X":"×","/":"÷"}[e.key]);e.preventDefault()}
+  else if(e.key==="Backspace"){qaPress("⌫");e.preventDefault()}
+  else if(e.key==="Enter"){qaNext();e.preventDefault()}
+}
+function qaBox(){
+  const a=QA.amount;const show=a||"0";let res="";
+  if(a&&hasOp(a)){const v=calc(a);res=isNaN(v)?`<span class="res bad">Finish the sum</span>`:`<span class="res">= ${esc(fmt(v))}</span>`}
+  return `<span class="cur">${esc(curSymbol())}</span>${esc(show)}${res}`;
+}
+function qaPress(k){
+  let a=QA.amount;const ops="+−×÷";
+  if(k==="⌫")a=a.slice(0,-1);
+  else if(k==="C")a="";
+  else if(ops.includes(k)){
+    if(!a)return;
+    if(ops.includes(a.slice(-1))||a.slice(-1)===".")a=a.slice(0,-1);
+    a+=k;
+  }else{
+    const cur=a.split(/[+−×÷]/).pop();
+    if(k==="."){if(cur.includes("."))return;a+=cur?".":"0."}
+    else{if(cur.includes(".")&&cur.split(".")[1].length>=2)return;if(cur==="0"){a=a.slice(0,-1)}if(cur.replace(".","").length>=9)return;a+=k}
+  }
+  if(a.length>40)return;
+  QA.amount=a;const box=$("qaAmt");if(box)box.innerHTML=qaBox();
+  const er=$("qaErr");if(er)er.hidden=true;
+}
+function qaValue(){return calc(QA.amount)}
+function qaNext(){
+  const v=qaValue();
+  if(!(v>0)){const er=$("qaErr");if(er){er.hidden=false;er.textContent=isNaN(v)&&QA.amount?"Finish the sum, or delete the last sign.":"The amount must be greater than zero."}return}
+  QA.expr=hasOp(QA.amount)?QA.amount:"";QA.amount=String(v);
+  QA.step="note";renderQA();
+}
+function renderQA(){
+  document.removeEventListener("keydown",qaKeys);
+  const presetCat=QA.catId&&catById(QA.catId);
+  if(QA.step==="amount"){
+    openModal(`<div class="shead"><h2>Amount</h2>${presetCat?`<span class="muted">${esc(presetCat.emoji)} ${esc(presetCat.name)}</span>`:""}</div>
+      ${presetCat?"":`<div class="seg" role="group" aria-label="Entry type"><button type="button" class="e" id="qaE" aria-pressed="${QA.type==="expense"}">Expense</button><button type="button" class="i" id="qaI" aria-pressed="${QA.type==="income"}">Income</button></div>`}
+      <div class="amountbox" id="qaAmt" aria-live="polite">${qaBox()}</div>
+      <label class="datechip">Date <input type="date" id="qaDate" value="${esc(QA.date)}"></label>
+      <p class="err" id="qaErr" hidden></p>
+      <div class="keypad">${["7","8","9","÷","4","5","6","×","1","2","3","−",".","0","⌫","+"].map(k=>`<button type="button" data-k="${k}"${"+−×÷".includes(k)?' class="op"':""} aria-label="${{"⌫":"Delete","÷":"Divide","×":"Multiply","−":"Minus","+":"Plus"}[k]||k}">${k}</button>`).join("")}</div>
+      <div class="sactions"><button class="btn" type="button" id="qaCancel">Cancel</button><button class="btn primary" type="button" id="qaGo">Done</button></div>`,()=>{
+      document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>qaPress(b.dataset.k));
+      $("qaCancel").onclick=closeModal;$("qaGo").onclick=qaNext;
+      $("qaDate").onchange=e=>{if(e.target.value)QA.date=e.target.value};
+      if($("qaE")){$("qaE").onclick=()=>{QA.type="expense";renderQA()};$("qaI").onclick=()=>{QA.type="income";renderQA()}}
+      document.addEventListener("keydown",qaKeys);
+    });
+  }else if(QA.step==="note"){
+    openModal(`<div class="shead"><h2>Description</h2><span class="num ${QA.type==="income"?"inc":"exp"}">${QA.expr?`<span class="muted" style="font-size:.8rem">${esc(QA.expr)} = </span>`:""}${esc(fmt(parseFloat(QA.amount)))}</span></div>
+      <input class="notein" id="qaNote" type="text" maxlength="80" placeholder="${QA.type==="income"?"e.g. October salary":"e.g. Groceries at DMart"}" value="${esc(QA.note)}" enterkeyhint="next">
+      <div class="flabel">Tags</div>
+      <div class="chips" id="qaTags">${tagChips(QA.tags)}</div>
+      <div class="newtag"><input id="qaNewTag" type="text" maxlength="24" placeholder="New tag"><button class="pill" type="button" id="qaAddTag">Add tag</button></div>
+      <div class="sactions"><button class="btn" type="button" id="qaBack">Back</button><button class="btn primary" type="button" id="qaGo">${presetCat?"Save":"Done"}</button></div>`,()=>{
+      const n=$("qaNote");try{n.focus()}catch(e){}
+      n.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("qaGo").click()}});
+      bindTagChips("qaTags",QA.tags);bindNewTag("qaNewTag","qaAddTag","qaTags",QA.tags);
+      $("qaBack").onclick=()=>{QA.note=n.value;QA.step="amount";renderQA()};
+      $("qaGo").onclick=()=>{QA.note=n.value.trim();if(presetCat)qaSave(presetCat.id);else{QA.step="cat";renderQA()}};
+    });
+  }else{
+    const cats=S.settings.cats.filter(c=>c.type===QA.type);let list="";
+    if(QA.type==="expense")S.settings.groups.forEach(g=>{const cs=cats.filter(c=>c.group===g.id);if(!cs.length)return;list+=`<div class="lihead">${esc(g.name)}</div>`+cs.map(c=>`<button type="button" class="catpick" data-pick="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}</button>`).join("")});
+    else list=cats.map(c=>`<button type="button" class="catpick" data-pick="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}</button>`).join("");
+    openModal(`<div class="shead"><h2>Category</h2><button class="textbtn" type="button" id="qaBack">Back</button></div><div class="catlist">${list}</div>`,()=>{
+      $("qaBack").onclick=()=>{QA.step="note";renderQA()};
+      document.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>qaSave(b.dataset.pick));
+    });
+  }
+}
+async function qaSave(catId){
+  const c=catById(catId);const amount=Math.round(parseFloat(QA.amount)*100)/100;
+  const body={type:QA.type,amount,date:QA.date,catId,category:c?c.name:"",note:QA.note,tags:QA.tags.slice(),ts:Date.now()};
+  S._saving=true;closeModal();S._saving=false;
+  if(S.quick){body.expr=QA.expr||"";const b2={...body};delete b2.expr;
+    try{await addEntry(b2)}catch(e){quickDone(null,"Couldn't save. Try again.");return}
+    QA=null;quickDone(body);return}
+  try{await addEntry(body)}catch(e){toast(e&&e.code==="quota_exceeded"?"Storage is full. Delete old entries and try again.":"Couldn't save. Check your connection and try again.");return}
+  if(body.date.slice(0,7)!==S.month)S.month=body.date.slice(0,7);
+  let td=0;S.entries.forEach(x=>{if(valid(x)&&x.date===todayStr()&&x.type==="expense")td+=x.amount});
+  render();
+  toast(body.type==="income"?`Saved ${fmt(amount)} income`:`Saved ${fmt(amount)} · spent today ${fmt(td)}`);
+  QA=null;
+}
+function tagChips(sel){return S.settings.tags.map(g=>`<button type="button" class="chip" data-tag="${esc(g)}" aria-pressed="${sel.includes(g)}">#${esc(g)}</button>`).join("")||`<span class="muted" style="font-size:.84rem">No tags yet. Add one below.</span>`}
+function bindTagChips(boxId,sel){
+  $(boxId).onclick=e=>{const b=e.target.closest("[data-tag]");if(!b)return;const g=b.dataset.tag;const i=sel.indexOf(g);if(i>=0)sel.splice(i,1);else sel.push(g);b.setAttribute("aria-pressed",i<0)};
+}
+function bindNewTag(inId,btnId,boxId,sel){
+  const add=()=>{const v=$(inId).value.trim().replace(/^#/,"").slice(0,24);if(!v)return;
+    if(!S.settings.tags.some(t=>t.toLowerCase()===v.toLowerCase())){S.settings.tags.push(v);saveSettings()}
+    const name=S.settings.tags.find(t=>t.toLowerCase()===v.toLowerCase());if(!sel.includes(name))sel.push(name);
+    $(boxId).innerHTML=tagChips(sel);$(inId).value=""};
+  $(btnId).onclick=add;$(inId).addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();add()}});
+}
+
+/* edit entry */
+function openEdit(id){
+  const en=S.entries.find(x=>x.id===id);if(!en)return;
+  const E={type:en.type,tags:(en.tags||[]).slice()};
+  const opts=()=>S.settings.cats.filter(c=>c.type===E.type).map(c=>`<option value="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}</option>`).join("");
+  openModal(`<div class="shead"><h2>Edit entry</h2></div>
+    <div class="seg" role="group" aria-label="Entry type"><button type="button" class="e" id="edE" aria-pressed="${E.type==="expense"}">Expense</button><button type="button" class="i" id="edI" aria-pressed="${E.type==="income"}">Income</button></div>
+    <div class="row2"><div class="field"><label for="edAmt">Amount</label><input id="edAmt" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(en.amount)}"></div>
+    <div class="field"><label for="edDate">Date</label><input id="edDate" type="date" value="${esc(en.date)}"></div></div>
+    <div class="field"><label for="edCat">Category</label><select id="edCat">${opts()}</select></div>
+    <div class="field"><label for="edNote">Description</label><input id="edNote" type="text" maxlength="80" value="${esc(en.note||"")}"></div>
+    <div class="flabel">Tags</div><div class="chips" id="edTags">${tagChips(E.tags)}</div>
+    <div class="newtag"><input id="edNewTag" type="text" maxlength="24" placeholder="New tag"><button class="pill" type="button" id="edAddTag">Add tag</button></div>
+    <p class="err" id="edErr" hidden></p>
+    <div class="btnrow"><button class="btn danger" type="button" id="edDel">Delete</button><span style="flex:1"></span><button class="btn" type="button" id="edCancel">Cancel</button><button class="btn primary" type="button" id="edSave">Save</button></div>`,()=>{
+    $("edCat").value=catOf(en).id;
+    const setT=t=>{E.type=t;$("edE").setAttribute("aria-pressed",t==="expense");$("edI").setAttribute("aria-pressed",t==="income");$("edCat").innerHTML=opts()};
+    $("edE").onclick=()=>setT("expense");$("edI").onclick=()=>setT("income");
+    bindTagChips("edTags",E.tags);bindNewTag("edNewTag","edAddTag","edTags",E.tags);
+    $("edCancel").onclick=closeModal;
+    $("edDel").onclick=async e=>{const b=e.currentTarget;if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="Tap again to delete";return}
+      closeModal();try{await deleteEntry(id);toast("Entry deleted")}catch(err){toast("Couldn't delete. Try again.")}};
+    $("edSave").onclick=async()=>{
+      const amount=Math.round(parseFloat($("edAmt").value)*100)/100;const date=$("edDate").value;
+      if(!(amount>0)||!date){const er=$("edErr");er.hidden=false;er.textContent="Enter an amount above zero and a date.";return}
+      const c=catById($("edCat").value);
+      const body={type:E.type,amount,date,catId:c.id,category:c.name,note:$("edNote").value.trim(),tags:E.tags,ts:en.ts||Date.now()};
+      closeModal();try{await saveEntry(id,body);toast("Changes saved")}catch(err){toast("Couldn't save. Try again.")}
+    };
+  });
+}
+
+/* category editor */
+function openCat(id,groupId){
+  const c=id?catById(id):{id:"c"+uid(),name:"",emoji:"🏷️",group:groupId||S.settings.groups[0].id,type:groupId==="__inc"?"income":"expense",target:0};
+  const isNew=!id;
+  openModal(`<div class="shead"><h2>${isNew?"New category":"Edit category"}</h2></div>
+    <div class="row2" style="grid-template-columns:80px 1fr"><div class="field"><label for="ctEmoji">Icon</label><input id="ctEmoji" type="text" maxlength="4" value="${esc(c.emoji)}" style="text-align:center;font-size:1.3rem"></div>
+    <div class="field"><label for="ctName">Name</label><input id="ctName" type="text" maxlength="40" value="${esc(c.name)}" placeholder="e.g. Petrol"></div></div>
+    <div class="seg" role="group" aria-label="Category type"><button type="button" class="e" id="ctE" aria-pressed="${c.type==="expense"}">Expense</button><button type="button" class="i" id="ctI" aria-pressed="${c.type==="income"}">Income</button></div>
+    <div class="row2" id="ctExpOnly"><div class="field"><label for="ctGroup">Group</label><select id="ctGroup">${S.settings.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select></div>
+    <div class="field"><label for="ctTarget">Monthly target</label><input id="ctTarget" type="number" inputmode="decimal" min="0" step="1" value="${c.target||""}" placeholder="None"></div></div>
+    <p class="err" id="ctErr" hidden></p>
+    <div class="btnrow">${isNew?"":`<button class="btn danger" type="button" id="ctDel">Delete</button>`}<span style="flex:1"></span><button class="btn" type="button" id="ctCancel">Cancel</button><button class="btn primary" type="button" id="ctSave">Save</button></div>`,()=>{
+    let type=c.type;$("ctGroup").value=c.group||S.settings.groups[0].id;
+    const setT=t=>{type=t;$("ctE").setAttribute("aria-pressed",t==="expense");$("ctI").setAttribute("aria-pressed",t==="income");$("ctExpOnly").hidden=t==="income"};setT(type);
+    $("ctE").onclick=()=>setT("expense");$("ctI").onclick=()=>setT("income");
+    $("ctCancel").onclick=closeModal;
+    $("ctSave").onclick=()=>{
+      const name=$("ctName").value.trim();if(!name){const er=$("ctErr");er.hidden=false;er.textContent="Give the category a name.";return}
+      const upd={...c,name,emoji:$("ctEmoji").value.trim()||"🏷️",type,group:type==="income"?"":$("ctGroup").value,target:type==="income"?0:Math.max(0,+$("ctTarget").value||0)};
+      if(isNew)S.settings.cats.push(upd);else S.settings.cats[S.settings.cats.findIndex(x=>x.id===c.id)]=upd;
+      saveSettings();closeModal();render();toast(isNew?"Category added":"Category saved");
+    };
+    if($("ctDel"))$("ctDel").onclick=e=>{const b=e.currentTarget;if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="Tap again: entries move to another category";return}
+      if(c.id==="other"){const er=$("ctErr");er.hidden=false;er.textContent="“Other” can't be deleted: it catches entries from deleted categories.";b.classList.remove("arm");b.textContent="Delete";return}
+      const fallback=c.type==="income"?(S.settings.cats.find(x=>x.type==="income"&&x.id!==c.id)||{id:"",name:"Income"}):(catById("other")||{id:"other",name:"Other"});
+      S.entries.forEach(e=>{if(e.catId===c.id){e.catId=fallback.id;e.category=fallback.name;enqueue({k:"put",id:e.id,entry:e})}});
+      S.settings.cats=S.settings.cats.filter(x=>x.id!==c.id);saveSettings();closeModal();if(S.filterCat===c.id)S.filterCat=null;render();toast("Category deleted")};
+  });
+}
+function openGroup(id){
+  const g=id?S.settings.groups.find(x=>x.id===id):{id:"g"+uid(),name:""};const isNew=!id;
+  openModal(`<div class="shead"><h2>${isNew?"New group":"Edit group"}</h2></div>
+    <div class="field"><label for="grName">Group name</label><input id="grName" type="text" maxlength="30" value="${esc(g.name)}" placeholder="e.g. Kids"></div>
+    <p class="err" id="grErr" hidden></p>
+    <div class="btnrow">${isNew||S.settings.groups.length<2?"":`<button class="btn danger" type="button" id="grDel">Delete</button>`}<span style="flex:1"></span><button class="btn" type="button" id="grCancel">Cancel</button><button class="btn primary" type="button" id="grSave">Save</button></div>`,()=>{
+    $("grCancel").onclick=closeModal;
+    $("grSave").onclick=()=>{const n=$("grName").value.trim();if(!n){const er=$("grErr");er.hidden=false;er.textContent="Give the group a name.";return}
+      if(isNew)S.settings.groups.push({id:g.id,name:n});else g.name=n;saveSettings();closeModal();render()};
+    if($("grDel"))$("grDel").onclick=e=>{const b=e.currentTarget;if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="Tap again: categories move to first group";return}
+      S.settings.groups=S.settings.groups.filter(x=>x.id!==g.id);const first=S.settings.groups[0].id;S.settings.cats.forEach(c=>{if(c.group===g.id)c.group=first});saveSettings();closeModal();render()};
+  });
+}
+// rename (to) or remove (to=null) a tag on every entry that uses it
+function retag(from,to){
+  S.entries.forEach(e=>{
+    if(!(e.tags||[]).includes(from))return;
+    const tags=e.tags.map(t=>t===from?to:t).filter(Boolean).filter((t,i,a)=>a.indexOf(t)===i);
+    e.tags=tags;enqueue({k:"put",id:e.id,entry:e});
+  });
+  saveLocal();
+}
+function openTag(name){
+  const isNew=name==null;
+  openModal(`<div class="shead"><h2>${isNew?"New tag":"Edit tag"}</h2></div>
+    <div class="field"><label for="tgName">Tag name</label><input id="tgName" type="text" maxlength="24" value="${esc(name||"")}" placeholder="e.g. Goa trip"></div>
+    ${isNew?"":`<p class="muted" style="margin:0;font-size:.84rem">Renaming or deleting also updates your past entries.</p>`}
+    <p class="err" id="tgErr" hidden></p>
+    <div class="btnrow">${isNew?"":`<button class="btn danger" type="button" id="tgDel">Delete</button>`}<span style="flex:1"></span><button class="btn" type="button" id="tgCancel">Cancel</button><button class="btn primary" type="button" id="tgSave">Save</button></div>`,()=>{
+    $("tgCancel").onclick=closeModal;
+    $("tgSave").onclick=()=>{const v=$("tgName").value.trim().replace(/^#/,"");if(!v){const er=$("tgErr");er.hidden=false;er.textContent="Give the tag a name.";return}
+      if(S.settings.tags.some(t=>t.toLowerCase()===v.toLowerCase()&&t!==name)){const er=$("tgErr");er.hidden=false;er.textContent="That tag already exists.";return}
+      if(isNew)S.settings.tags.push(v);else{
+        S.settings.tags[S.settings.tags.indexOf(name)]=v;
+        retag(name,v);
+      }
+      if(S.filterTag===name)S.filterTag=v;saveSettings();closeModal();render()};
+    if($("tgDel"))$("tgDel").onclick=()=>{S.settings.tags=S.settings.tags.filter(t=>t!==name);retag(name,null);if(S.filterTag===name)S.filterTag=null;saveSettings();closeModal();render()};
+  });
+}
+function openMove(){
+  const ex=S.settings.cats.filter(c=>c.type==="expense");
+  const opt=`<option value="__free">Free money</option>`+ex.map(c=>`<option value="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}${c.target>0?" · "+esc(fmt(c.target,{whole:1})):""}</option>`).join("");
+  openModal(`<div class="shead"><h2>Move money</h2></div>
+    <p class="muted" style="margin:0;font-size:.88rem">Shift budget between category targets. Moving from free money sets aside part of your budget for a category.</p>
+    <div class="field"><label for="mvFrom">From</label><select id="mvFrom">${opt}</select></div>
+    <div class="field"><label for="mvTo">To</label><select id="mvTo">${opt}</select></div>
+    <div class="field"><label for="mvAmt">Amount</label><input id="mvAmt" type="number" inputmode="decimal" min="0" step="1" placeholder="0"></div>
+    <p class="err" id="mvErr" hidden></p>
+    <div class="sactions"><button class="btn" type="button" id="mvCancel">Cancel</button><button class="btn primary" type="button" id="mvGo">Move</button></div>`,()=>{
+    $("mvTo").value=ex[0]?ex[0].id:"__free";
+    $("mvCancel").onclick=closeModal;
+    $("mvGo").onclick=()=>{
+      const f=$("mvFrom").value,t=$("mvTo").value,a=+$("mvAmt").value;const er=$("mvErr");
+      if(f===t){er.hidden=false;er.textContent="Pick two different places.";return}
+      if(!(a>0)){er.hidden=false;er.textContent="Enter an amount above zero.";return}
+      if(f!=="__free"){const c=catById(f);if((c.target||0)<a){er.hidden=false;er.textContent=`${c.name} only has ${fmt(c.target||0,{whole:1})} in its target.`;return}c.target=(c.target||0)-a}
+      if(t!=="__free"){const c=catById(t);c.target=(c.target||0)+a}
+      saveSettings();closeModal();render();toast(`Moved ${fmt(a,{whole:1})}`);
+    };
+  });
+}
+
+/* export */
+function csv(list){
+  const q=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;
+  return ["Date,Type,Category,Description,Tags,Amount,Currency",...list.slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.ts||0)-(b.ts||0)).map(e=>[e.date,e.type,q(catOf(e).name),q(e.note),q((e.tags||[]).join(" ")),e.type==="expense"?-e.amount:e.amount,S.settings.currency].join(","))].join("\n");
+}
+async function exportCsv(all){
+  const list=all?S.entries.filter(valid):entriesIn(S.month);
+  if(!list.length){toast("Nothing to export yet.");return}
+  const data=csv(list);const name=all?"money-ledger-all.csv":`money-ledger-${S.month}.csv`;
+  try{
+    const blob=new Blob(["\ufeff"+data],{type:"text/csv;charset=utf-8"});
+    const file=new File([blob],name,{type:"text/csv"});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    toast("CSV saved.");
+  }catch(e){if(e&&e.name==="AbortError")return;try{await navigator.clipboard.writeText(data);toast("CSV copied. Paste it into a spreadsheet.")}catch(e2){toast("Couldn't export the CSV on this device.")}}
+}
+
+/* ---------- import (old app data.json, or CSV) ---------- */
+function parseCsv(text){
+  const rows=[];let row=[],cell="",q=false;
+  text=text.replace(/^﻿/,"");
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch}
+    else if(ch==='"')q=true;
+    else if(ch===","){row.push(cell);cell=""}
+    else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&text[i+1]==="\n")i++;row.push(cell);cell="";if(row.some(x=>x!==""))rows.push(row);row=[]}
+    else cell+=ch;
+  }
+  row.push(cell);if(row.some(x=>x!==""))rows.push(row);
+  return rows;
+}
+function hashId(str){let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))|0;return (h>>>0).toString(36)}
+function entriesFromCsv(text){
+  const rows=parseCsv(text);if(rows.length<2)return [];
+  const head=rows[0].map(h=>h.trim().toLowerCase());
+  const col=n=>head.indexOf(n);
+  const iD=col("date"),iT=col("type"),iC=col("category"),iN=col("description"),iG=col("tags"),iA=col("amount");
+  if(iD<0||iA<0)return [];
+  const seen={};const out=[];
+  rows.slice(1).forEach((r,k)=>{
+    const date=(r[iD]||"").trim();const raw=parseFloat(String(r[iA]||"").replace(/[₹,\s]/g,""));
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!isFinite(raw)||raw===0)return;
+    let type=iT>=0?(r[iT]||"").trim().toLowerCase():"";if(type!=="income"&&type!=="expense")type=raw<0?"expense":"income";
+    const amount=Math.abs(raw);const catName=iC>=0?(r[iC]||"").trim():"";
+    const cat=S.settings.cats.find(c=>c.type===type&&c.name.toLowerCase()===catName.toLowerCase())||(type==="income"?S.settings.cats.find(c=>c.type==="income"):catById("other"))||{id:"",name:catName};
+    const note=iN>=0?(r[iN]||"").trim().slice(0,80):"";
+    const tags=iG>=0?(r[iG]||"").split(/\s+/).map(t=>t.replace(/^#/,"")).filter(Boolean):[];
+    const key=[date,type,amount,catName,note].join("|");seen[key]=(seen[key]||0)+1;
+    out.push({id:"i"+hashId(key)+"-"+seen[key],type,amount,date,catId:cat.id,category:cat.name||catName,note,tags,ts:new Date(date+"T12:00:00").getTime()+k});
+  });
+  return out;
+}
+async function importText(text){
+  text=String(text||"").trim();if(!text){toast("Nothing to import.");return}
+  let entries=[],settings=null;
+  if(text[0]==="{"||text[0]==="["){
+    let d;try{d=JSON.parse(text)}catch(e){toast("That isn't valid JSON.");return}
+    if(Array.isArray(d))entries=d;else{entries=Array.isArray(d.entries)?d.entries:[];settings=d.settings&&typeof d.settings==="object"?d.settings:null}
+  }else entries=entriesFromCsv(text);
+  entries=entries.filter(e=>e&&typeof e.date==="string"&&typeof e.amount==="number"&&(e.type==="income"||e.type==="expense")).map(e=>({...e,id:String(e.id||("i"+hashId([e.date,e.type,e.amount,e.note].join("|"))+"-"+Math.random().toString(36).slice(2,6)))}));
+  if(!entries.length&&!settings){toast("No entries found in that file.");return}
+  const note=$("impNote");note.textContent="Importing "+entries.length+" entries…";
+  try{
+    if(settings){S.settings=mergeSettings(settings);await call("PUT","settings",{settings:S.settings})}
+    let acc=0;
+    for(let i=0;i<entries.length;i+=400){const d=await call("POST","import",{entries:entries.slice(i,i+400)});acc+=d.accepted||0}
+    await loadRemote();
+    note.textContent="Imported "+acc+" of "+entries.length+" entries"+(settings?" and your categories":"")+". Ones already here were skipped.";
+    toast("Import finished");
+  }catch(e){note.textContent="Import failed: "+e.message}
+}
+$("impGo").onclick=()=>{const f=$("impFile").files[0];if(f){f.text().then(importText)}else importText($("impText").value)};
+$("signOut").onclick=signOut;
+
+/* ---------- events ---------- */
+function setTab(t){
+  if(!TABS.includes(t))t="sheet";S.tab=t;
+  TABS.forEach(x=>$("tab-"+x).hidden=x!==t);
+  document.querySelectorAll("[data-tab]").forEach(b=>{if(b.dataset.tab===t)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+  render();window.scrollTo(0,0);
+}
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{if(location.hash==="#"+b.dataset.tab)setTab(b.dataset.tab);else location.hash=b.dataset.tab});
+function route(){
+  const h=location.hash.replace("#","");
+  if(h==="add"){if(S.tab!=="sheet")setTab("sheet");S.month=todayStr().slice(0,7);render();openQuickAdd();return}
+  setTab(h||"sheet");
+}
+window.addEventListener("hashchange",route);
+$("prev").onclick=()=>{S.month=shiftMonth(S.month,-1);render()};
+$("next").onclick=()=>{S.month=shiftMonth(S.month,1);render()};
+$("fab").onclick=()=>openQuickAdd();
+$("moveBtn").onclick=openMove;
+$("groups").addEventListener("click",e=>{
+  const a=e.target.closest("[data-addcat]");if(a){openCat(null,a.dataset.addcat);return}
+  if(e.target.closest("[data-addinc]")){openQuickAdd({type:"income"});return}
+  const c=e.target.closest("[data-cat]");if(c){S.filterCat=c.dataset.cat;S.filterTag=null;location.hash="details";if(S.tab==="details")render()}
+});
+$("days").addEventListener("click",e=>{const b=e.target.closest("[data-edit]");if(b)openEdit(b.dataset.edit)});
+$("tagFilter").addEventListener("click",e=>{const b=e.target.closest("[data-tagf]");if(!b)return;S.filterTag=b.dataset.tagf||null;renderDetails()});
+$("catFilter").addEventListener("click",e=>{
+  if(e.target.id==="fcClear"){S.filterCat=null;renderDetails()}
+  else if(e.target.id==="fcEdit")openCat(S.filterCat);
+  else if(e.target.id==="fcAdd")openQuickAdd({catId:S.filterCat});
+});
+$("search").addEventListener("input",e=>{S.search=e.target.value;renderDetails()});
+$("currency").onchange=e=>{S.settings.currency=e.target.value;saveSettings();render()};
+$("plan").addEventListener("change",e=>{S.settings.plan=Math.max(0,+e.target.value||0);saveSettings();render();toast("Budget saved")});
+$("newCat").onclick=()=>openCat(null);
+$("newGroup").onclick=()=>openGroup(null);
+$("newTagBtn").onclick=()=>openTag(null);
+$("catList").addEventListener("click",e=>{const c=e.target.closest("[data-editcat]");if(c){openCat(c.dataset.editcat);return}const g=e.target.closest("[data-editgroup]");if(g)openGroup(g.dataset.editgroup)});
+$("tagList").addEventListener("click",e=>{const t=e.target.closest("[data-edittag]");if(t)openTag(t.dataset.edittag)});
+$("expMonth").onclick=()=>exportCsv(false);
+$("expAll").onclick=()=>exportCsv(true);
+
+route();connect();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/money/sw.js",{scope:"/money/"}).catch(()=>{});
+})();
+</script>
+</body>
+</html>
