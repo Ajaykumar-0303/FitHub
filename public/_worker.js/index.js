@@ -27,6 +27,11 @@ const SCHEMA = [
      tag TEXT, ref TEXT, country TEXT, region TEXT, city TEXT, org TEXT, device TEXT, os TEXT, browser TEXT, visitor TEXT, bot INTEGER DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS site_visits_day ON site_visits (day)`,
   `CREATE TABLE IF NOT EXISTS stats_login_fail (ts INTEGER NOT NULL)`,
+  // Money Ledger (served at /money/): one row per entry, plus one settings document per person
+  `CREATE TABLE IF NOT EXISTS money_entries (user TEXT NOT NULL, id TEXT NOT NULL, type TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL,
+     cat_id TEXT, category TEXT, note TEXT, tags TEXT, ts INTEGER, updated INTEGER, PRIMARY KEY (user, id))`,
+  `CREATE INDEX IF NOT EXISTS money_entries_date ON money_entries (user, date)`,
+  `CREATE TABLE IF NOT EXISTS money_settings (user TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER)`,
 ];
 let schemaReady = null;
 // weight2_kg = the right-hand dumbbell (weight_kg is the left); added to older databases here.
@@ -158,6 +163,65 @@ async function lastPerformance(env, user) {
 const idOf = (path) => num(path.split("/").pop(), 1, 1e12);
 
 // ---------- API ----------
+
+// ---------- Money Ledger ----------
+const MONEY_ID = /^[A-Za-z0-9_-]{1,40}$/;
+function cleanMoney(b, id) {
+  if (!b || typeof b !== "object" || !MONEY_ID.test(id)) return null;
+  const type = b.type === "income" ? "income" : b.type === "expense" ? "expense" : null;
+  const amount = num(b.amount, 0.01, 1e9);
+  if (!type || amount == null || !isDate(b.date)) return null;
+  const tags = (Array.isArray(b.tags) ? b.tags : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean).slice(0, 12);
+  const ts = Number.isFinite(Number(b.ts)) && Number(b.ts) > 0 ? Math.round(Number(b.ts)) : Date.now();
+  return { id, type, amount: Math.round(amount * 100) / 100, date: b.date, catId: str(b.catId, 40) || "", category: str(b.category, 60) || "", note: str(b.note, 80) || "", tags, ts };
+}
+const moneyRow = (r) => ({ id: r.id, type: r.type, amount: r.amount, date: r.date, catId: r.cat_id || "", category: r.category || "", note: r.note || "", tags: (() => { try { return JSON.parse(r.tags || "[]"); } catch { return []; } })(), ts: r.ts || 0 });
+const moneyUpsert = (env, user, e, verb = "INSERT OR REPLACE") => env.DB.prepare(
+  `${verb} INTO money_entries (user, id, type, amount, date, cat_id, category, note, tags, ts, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  .bind(user, e.id, e.type, e.amount, e.date, e.catId, e.category, e.note, JSON.stringify(e.tags), e.ts, Date.now());
+
+async function moneyApi(request, env, user, path, body) {
+  const method = request.method;
+  if (path === "/api/money" && method === "GET") {
+    const rows = await all(env, "SELECT * FROM money_entries WHERE user = ? ORDER BY date DESC, ts DESC LIMIT 50000", user);
+    const st = await first(env, "SELECT data, updated FROM money_settings WHERE user = ?", user);
+    let settings = null; try { settings = st ? JSON.parse(st.data) : null; } catch {}
+    return json({ user, entries: rows.map(moneyRow), settings });
+  }
+  const m = path.match(/^\/api\/money\/entries\/([^/]+)$/);
+  if (m && method === "PUT") {
+    const e = cleanMoney(body, decodeURIComponent(m[1]));
+    if (!e) return bad("That entry is not valid (needs a type, an amount above zero and a date).");
+    await moneyUpsert(env, user, e).run();
+    return json({ ok: true });
+  }
+  if (m && method === "DELETE") {
+    await run(env, "DELETE FROM money_entries WHERE user = ? AND id = ?", user, decodeURIComponent(m[1]));
+    return json({ ok: true });
+  }
+  if (path === "/api/money/settings" && method === "PUT") {
+    const st = body && body.settings;
+    if (!st || typeof st !== "object" || !Array.isArray(st.cats) || !Array.isArray(st.groups)) return bad("Settings are not valid.");
+    const text = JSON.stringify(st);
+    if (text.length > 200000) return bad("Settings are too large.");
+    await run(env, "INSERT INTO money_settings (user, data, updated) VALUES (?, ?, ?) ON CONFLICT(user) DO UPDATE SET data = excluded.data, updated = excluded.updated", user, text, Date.now());
+    return json({ ok: true });
+  }
+  // bring in entries from the old app or a CSV; existing ids are left as they are, so importing twice is safe
+  if (path === "/api/money/import" && method === "POST") {
+    const list = Array.isArray(body && body.entries) ? body.entries.slice(0, 2000) : [];
+    const clean = [];
+    for (const raw of list) { const e = cleanMoney(raw, String(raw && raw.id || "")); if (e) clean.push(e); }
+    let added = 0;
+    for (let i = 0; i < clean.length; i += 80) {
+      const res = await env.DB.batch(clean.slice(i, i + 80).map((e) => moneyUpsert(env, user, e, "INSERT OR IGNORE")));
+      added += res.reduce((n, r) => n + ((r.meta && r.meta.changes) || 0), 0);
+    }
+    return json({ ok: true, received: list.length, valid: clean.length, accepted: added });
+  }
+  return null;
+}
+
 async function api(request, env, path) {
   const method = request.method;
   if (path === "/api/login" && method === "POST") return login(request, env);
@@ -172,6 +236,8 @@ async function api(request, env, path) {
   const body = method === "GET" ? null : await request.json().catch(() => ({}));
   const q = new URL(request.url).searchParams;
   const today = clientDate(request);
+
+  if (path === "/api/money" || path.startsWith("/api/money/")) return (await moneyApi(request, env, user, path, body)) || bad("Not found.", 404);
 
   // profile
   if (path === "/api/profile") {
@@ -420,6 +486,13 @@ export default class FitHub extends WorkerEntrypoint {
     const env = this.env;
     const url = new URL(request.url);
     if (url.pathname.startsWith("/_worker.js") || url.pathname.startsWith("/_routes.json") || url.pathname.startsWith("/.assetsignore")) return new Response("Not found", { status: 404 });
+    // The Money Ledger app (/money/) talks to /money/api/*: login, logout and session are FitHub's own; the rest is its data.
+    if (url.pathname.startsWith("/money/api/")) {
+      const rest = url.pathname.slice("/money/api".length);
+      const path = ["/login", "/logout", "/session"].includes(rest) ? "/api" + rest : rest === "/data" ? "/api/money" : "/api/money" + rest;
+      try { await ensureSchema(env); return await api(request, env, path); }
+      catch (e) { console.log("money api error", String((e && e.stack) || e)); return bad("Server error: " + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 140), 500); }
+    }
     if (url.pathname.startsWith("/api/")) {
       try { await ensureSchema(env); return await api(request, env, url.pathname); }
       catch (e) { console.log("api error", String((e && e.stack) || e)); return bad("Server error: " + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 140), 500); }
