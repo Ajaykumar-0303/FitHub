@@ -534,6 +534,7 @@ function saveSettings(){saveLocal();enqueue({k:"settings",settings:clone(S.setti
 async function addEntry(body){
   const e={id:"m"+uid(),...body};
   S.entries.push(e);saveLocal();enqueue({k:"put",id:e.id,entry:e});render();
+  return e;
 }
 async function saveEntry(id,body){
   const e={id,...body};const i=S.entries.findIndex(x=>x.id===id);
@@ -586,7 +587,7 @@ async function loadRemote(){
     try{const d=await call("GET","data");S.entries=Array.isArray(d.entries)?d.entries:[];S.settings=mergeSettings(d.settings);saveLocal()}
     catch(e){if(e.auth)return;loadCache()}
   }else loadCache();
-  readyResolve();runRecurring();render();updateStatus();
+  readyResolve();runRecurring();render();updateStatus();askPending();
 }
 async function connect(){
   let sess=null;
@@ -758,7 +759,7 @@ function quickDone(body,errMsg){
 let QA=null;
 function openQuickAdd(o){
   o=o||{};
-  QA={step:"amount",type:o.type||(o.catId&&catById(o.catId)?catById(o.catId).type:"expense"),amount:"",note:"",tags:[],date:todayStr(),catId:o.catId||null,acc:accDefault(),accTo:""};
+  QA={step:"amount",type:o.type||(o.catId&&catById(o.catId)?catById(o.catId).type:"expense"),amount:"",note:"",tags:[],date:todayStr(),catId:o.catId||null,acc:accDefault(),accTo:"",pay:!!o.pay};
   QA.accTo=(S.settings.accounts.find(a=>a.id!==QA.acc)||{}).id||"";
   renderQA();
 }
@@ -892,12 +893,14 @@ async function qaSave(catId){
   if(S.quick){body.expr=QA.expr||"";const b2={...body};delete b2.expr;
     try{await addEntry(b2)}catch(e){quickDone(null,"Couldn't save. Try again.");return}
     QA=null;quickDone(body);return}
-  try{await addEntry(body)}catch(e){toast(e&&e.code==="quota_exceeded"?"Storage is full. Delete old entries and try again.":"Couldn't save. Check your connection and try again.");return}
+  const pay=QA.pay;let saved=null;
+  try{saved=await addEntry(body)}catch(e){toast(e&&e.code==="quota_exceeded"?"Storage is full. Delete old entries and try again.":"Couldn't save. Check your connection and try again.");return}
   if(body.date.slice(0,7)!==S.month)S.month=body.date.slice(0,7);
   let td=0;S.entries.forEach(x=>{if(valid(x)&&x.date===todayStr()&&x.type==="expense")td+=x.amount});
   render();
   toast(body.type==="income"?`Saved ${fmt(amount)} income`:`Saved ${fmt(amount)} · spent today ${fmt(td)}`);
   QA=null;
+  if(pay&&saved)openPayApps(saved);
 }
 function tagChips(sel){return S.settings.tags.map(g=>`<button type="button" class="chip" data-tag="${esc(g)}" aria-pressed="${sel.includes(g)}">#${esc(g)}</button>`).join("")||`<span class="muted" style="font-size:.84rem">No tags yet. Add one below.</span>`}
 function bindTagChips(boxId,sel){
@@ -1092,7 +1095,7 @@ function renderHome(){
   const f=freeInfo(S.month);const t=f.t;
   let h=`<div class="bal"><div><div class="lbl">Net worth</div><p class="big num">${total<0?"−":""}${esc(fmt(Math.abs(total)))}</p></div>
     <div class="accs">${S.settings.accounts.map(a=>`<button type="button" class="acc" data-editacc="${esc(a.id)}"><small>${esc(a.emoji)} ${esc(a.name)}</small><b class="num">${bal[a.id]<0?"−":""}${esc(fmt(Math.abs(bal[a.id]),{whole:1}))}</b></button>`).join("")}</div>
-    <div class="balactions"><button type="button" id="hmXfer">⇄ Transfer</button><button type="button" id="hmAcc">+ Account</button></div></div>`;
+    <div class="balactions"><button type="button" id="hmPay">💸 Pay</button><button type="button" id="hmXfer">⇄ Transfer</button><button type="button" id="hmAcc">+ Account</button></div></div>`;
   h+=`<div class="trio"><div class="mini"><div class="k">Income</div><div class="v num inc">${esc(fmt(t.inc,{whole:1}))}</div></div><div class="mini"><div class="k">Spent</div><div class="v num exp">${esc(fmt(t.exp,{whole:1}))}</div></div><div class="mini"><div class="k">Net</div><div class="v num ${t.inc-t.exp<0?"exp":"inc"}">${t.inc-t.exp<0?"−":""}${esc(fmt(Math.abs(t.inc-t.exp),{whole:1}))}</div></div></div>`;
   // alerts
   const al=[];
@@ -1117,7 +1120,8 @@ function renderHome(){
     const ea=e.target.closest("[data-editacc]");if(ea){openAccount(ea.dataset.editacc);return}
     const ed=e.target.closest("[data-edit]");if(ed){openEdit(ed.dataset.edit);return}
     const g=e.target.closest("[data-goal]");if(g){openGoal(g.dataset.goal);return}
-    if(e.target.closest("#hmXfer"))openQuickAdd({type:"transfer"});
+    if(e.target.closest("#hmPay"))openQuickAdd({type:"expense",pay:true});
+    else if(e.target.closest("#hmXfer"))openQuickAdd({type:"transfer"});
     else if(e.target.closest("#hmAcc"))openAccount(null);
     else if(e.target.closest("#hmAll")){S.filterCat=null;S.filterTag=null;location.hash="details"}
     else if(e.target.closest("#hmGoals"))location.hash="profile";
@@ -1267,6 +1271,49 @@ function openRecurring(id){
   });
 }
 
+/* ---------- pay: log it first, then open your payment app ---------- */
+const PAY_APPS=[
+  {id:"gpay",name:"Google Pay",ios:"tez://",and:"intent://#Intent;package=com.google.android.apps.nbu.paisa.user;end"},
+  {id:"phonepe",name:"PhonePe",ios:"phonepe://",and:"intent://#Intent;package=com.phonepe.app;end"},
+  {id:"paytm",name:"Paytm",ios:"paytmmp://",and:"intent://#Intent;package=net.one97.paytm;end"},
+  {id:"bhim",name:"BHIM / other UPI app",ios:"upi://",and:"upi://pay"}
+];
+const isAndroid=/Android/i.test(navigator.userAgent);
+function openPayApps(e){
+  const pref=S.settings.payApp;const apps=PAY_APPS.slice().sort((a,b)=>(a.id===pref?-1:b.id===pref?1:0));
+  openModal(`<div class="shead"><h2>Saved. Now pay</h2></div>
+    <div class="done" style="padding-top:0"><p class="amt num">${esc(fmt(e.amount))}</p><div><b>${esc(e.note||"Payment")}</b></div></div>
+    <p class="hint2">Your entry is saved. Open your payment app to send the money. When you come back, I'll ask if it went through.</p>
+    <div class="catlist">${apps.map(a=>`<button type="button" class="catpick" data-payapp="${a.id}">${esc(a.name)}${a.id===pref?" · last used":""}</button>`).join("")}</div>
+    <div class="sactions"><button class="btn" type="button" id="payLater" style="grid-column:1/-1">Not now (keep the entry)</button></div>`,()=>{
+    $("payLater").onclick=closeModal;
+    document.querySelectorAll("[data-payapp]").forEach(b=>b.onclick=()=>launchPay(e,PAY_APPS.find(a=>a.id===b.dataset.payapp)));
+  });
+}
+let launchTimer=null;
+function launchPay(e,app){
+  if(S.settings.payApp!==app.id){S.settings.payApp=app.id;saveSettings()}
+  ls("money.pendingPay",JSON.stringify({id:e.id,at:Date.now()}));
+  closeModal();
+  launchTimer=setTimeout(()=>{ // the page is still in front: the app did not open
+    ls("money.pendingPay",""); toast(app.name+" didn't open. Is it installed? Your entry is saved.");
+  },1800);
+  location.href=isAndroid?app.and:app.ios;
+}
+document.addEventListener("visibilitychange",()=>{ if(document.hidden&&launchTimer){clearTimeout(launchTimer);launchTimer=null} else if(!document.hidden)setTimeout(askPending,400) });
+function askPending(){
+  let p=null;try{p=JSON.parse(ls("money.pendingPay")||"null")}catch(x){}
+  if(!p||!p.id||$("scrim"))return;
+  const e=S.entries.find(x=>x.id===p.id);
+  if(!e){ls("money.pendingPay","");return}
+  openModal(`<div class="shead"><h2>Did the payment go through?</h2></div>
+    <div class="done" style="padding-top:0"><p class="amt num">${esc(fmt(e.amount))}</p><div><b>${esc(e.note||"Payment")}</b></div></div>
+    <div class="sactions"><button class="btn danger" type="button" id="pyNo">No, remove it</button><button class="btn primary" type="button" id="pyYes">Yes, keep it</button></div>`,()=>{
+    $("pyYes").onclick=()=>{ls("money.pendingPay","");closeModal();toast("Payment kept")};
+    $("pyNo").onclick=async()=>{ls("money.pendingPay","");closeModal();const copy={...e};await deleteEntry(e.id);toast("Entry removed",{label:"Undo",run:()=>{S.entries.push(copy);saveLocal();enqueue({k:"put",id:copy.id,entry:copy});render()}})};
+  });
+}
+
 /* ---------- import (old app data.json, or CSV) ---------- */
 function parseCsv(text){
   const rows=[];let row=[],cell="",q=false;
@@ -1338,6 +1385,7 @@ function setTab(t){
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{if(location.hash==="#"+b.dataset.tab)setTab(b.dataset.tab);else location.hash=b.dataset.tab});
 function route(){
   const h=location.hash.replace("#","");
+  if(h==="pay"){if(S.tab!=="home")setTab("home");history.replaceState(null,"",location.pathname);openQuickAdd({type:"expense",pay:true});return}
   if(h==="add"){if(S.tab!=="home")setTab("home");S.month=todayStr().slice(0,7);render();openQuickAdd();return}
   setTab(h||"home");
 }
