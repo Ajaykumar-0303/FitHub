@@ -1,7 +1,7 @@
 // Keeps the Money Ledger app shell available offline. Private data is never cached here:
 // it lives in the browser's own storage (after sign-in) and in the database.
-const CACHE = "money-shell-v5";
-const SHELL = ["/money/", "/money/manifest.webmanifest", "/money/icon-192.png", "/money/apple-touch-icon.png", "/money/jsQR.js"];
+const CACHE = "money-shell-v6";
+const SHELL = ["/money/", "/money/manifest.webmanifest", "/money/icon-192.png", "/money/apple-touch-icon.png", "/money/jsQR.js", "/money/zbar.js", "/money/zbar.wasm"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

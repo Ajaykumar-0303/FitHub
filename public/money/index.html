@@ -1330,7 +1330,23 @@ function stopScan(){
   try{scan.stream&&scan.stream.getTracks().forEach(t=>t.stop())}catch(e){}
   const l=$("scanLayer");if(l)l.remove();scan=null;
 }
-function loadJsQR(){return window.jsQR?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src="/money/jsQR.js";s.onload=res;s.onerror=()=>rej(new Error("scanner"));document.head.appendChild(s)})}
+function loadScript(src){return new Promise((res,rej)=>{const t=document.createElement("script");t.src=src;t.onload=res;t.onerror=()=>rej(new Error(src));document.head.appendChild(t)})}
+// ZBar (WebAssembly) is the main QR reader: far better than jsQR with styled, small or slightly blurred shop codes. jsQR stays as a fallback.
+let decReady=null;
+function loadJsQR(){
+  if(!decReady)decReady=Promise.all([
+    window.jsQR?0:loadScript("/money/jsQR.js").catch(()=>{}),
+    window.zbarWasm?0:loadScript("/money/zbar.js").then(()=>{try{window.zbarWasm.setModuleArgs({locateFile:f=>"/money/"+f})}catch(e){}}).catch(()=>{})
+  ]).then(()=>{if(!window.jsQR&&!window.zbarWasm)throw new Error("scanner")});
+  return decReady;
+}
+async function decodeQR(ctx,w,h,det,src){
+  if(det&&src){try{const b=await det.detect(src);if(b&&b[0]&&b[0].rawValue)return b[0].rawValue}catch(e){}}
+  const id=ctx.getImageData(0,0,w,h);
+  if(window.zbarWasm){try{const r=await window.zbarWasm.scanImageData(id);for(const x of r){const t=x.decode();if(t)return t}}catch(e){}}
+  if(window.jsQR){const r=window.jsQR(id.data,w,h,{inversionAttempts:"attemptBoth"});if(r&&r.data)return r.data}
+  return "";
+}
 async function openScan(){
   stopScan();document.removeEventListener("keydown",qaKeys);
   const layer=document.createElement("div");layer.className="scanlayer";layer.id="scanLayer";
@@ -1353,8 +1369,8 @@ async function openScan(){
       await loadJsQR();const bmp=await createImageBitmap(f);
       const sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));const c=document.createElement("canvas");c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
       const x=c.getContext("2d");x.drawImage(bmp,0,0,c.width,c.height);
-      const r=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"attemptBoth"});
-      if(!r)msg("No QR code found in that photo.");else handle(r.data);
+      const r=await decodeQR(x,c.width,c.height,null,null);
+      if(!r)msg("No QR code found in that photo.");else handle(r);
     }catch(e){msg("Couldn't read that photo.")}
   };
   try{
@@ -1368,11 +1384,9 @@ async function openScan(){
     const tick=async ts=>{
       if(!scan||scan!==me||me.stop)return;
       if(ts-last>120&&v.videoWidth){
-        last=ts;const sc=Math.min(1,1100/v.videoWidth);c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);
+        last=ts;const sc=Math.min(1,1280/v.videoWidth);c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);
         x.drawImage(v,0,0,c.width,c.height);
-        let txt="";
-        if(det){try{const b=await det.detect(c);if(b&&b[0])txt=b[0].rawValue||""}catch(e){}}
-        if(!txt){const r=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"dontInvert"});if(r)txt=r.data||""}
+        const txt=await decodeQR(x,c.width,c.height,det,c);
         if(me.stop||scan!==me)return;
         if(txt&&handle(txt))return;
       }
