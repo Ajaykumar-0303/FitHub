@@ -13,6 +13,7 @@
     {"src": "/money/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ],
   "shortcuts": [
+    {"name": "Pay", "short_name": "Pay", "url": "/money/#pay", "icons": [{"src": "/money/icon-192.png", "sizes": "192x192"}]},
     {"name": "Add expense", "short_name": "Add", "url": "/money/#add", "icons": [{"src": "/money/icon-192.png", "sizes": "192x192"}]}
   ]
 }
