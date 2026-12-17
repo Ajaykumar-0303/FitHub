@@ -293,6 +293,7 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
 .scanlayer .frame{position:relative;z-index:1;margin:auto;width:min(68vw,300px);aspect-ratio:1;border-radius:24px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);border:3px solid #fff}
 .scanlayer .msg{position:relative;z-index:2;text-align:center;padding:8px 20px;font-size:.92rem;min-height:40px}
 .scanlayer .acts{position:relative;z-index:2;display:flex;gap:10px;padding:8px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.scanlayer .dbg{min-height:0;padding:0 20px 2px;font-size:.72rem;opacity:.7}
 .scanlayer .acts button{flex:1;height:48px;border:0;border-radius:14px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;backdrop-filter:blur(6px)}
 .payee{display:flex;gap:12px;align-items:center;background:var(--sunk);border-radius:16px;padding:12px 14px}
 .payee .emo{width:42px;height:42px;font-size:1.3rem;border-radius:14px;background:var(--surface)}
@@ -1350,7 +1351,7 @@ async function decodeQR(ctx,w,h,det,src){
 async function openScan(){
   stopScan();document.removeEventListener("keydown",qaKeys);
   const layer=document.createElement("div");layer.className="scanlayer";layer.id="scanLayer";
-  layer.innerHTML=`<video playsinline muted autoplay></video><div class="bar"><b>Scan &amp; Pay</b><button class="x" type="button" id="scClose" aria-label="Close">✕</button></div><div class="frame" aria-hidden="true"></div><div class="msg" id="scMsg" role="status">Point the camera at the shop's UPI QR code</div><div class="acts"><button type="button" id="scType">Type it instead</button><button type="button" id="scPhoto">From a photo</button></div><input type="file" id="scFile" accept="image/*" hidden>`;
+  layer.innerHTML=`<video playsinline muted autoplay></video><div class="bar"><b>Scan &amp; Pay</b><button class="x" type="button" id="scClose" aria-label="Close">✕</button></div><div class="frame" aria-hidden="true"></div><div class="msg" id="scMsg" role="status">Point the camera at the shop's UPI QR code</div><div class="msg dbg" id="scDbg"></div><div class="acts"><button type="button" id="scCam">📷 Take photo</button><button type="button" id="scPhoto">From gallery</button><button type="button" id="scType">Type it</button></div><input type="file" id="scFile" accept="image/*" hidden><input type="file" id="scFile2" accept="image/*" capture="environment" hidden>`;
   document.body.appendChild(layer);
   scan={stop:false,stream:null};
   const msg=t=>{const m=$("scMsg");if(m)m.textContent=t};
@@ -1363,32 +1364,46 @@ async function openScan(){
     stopScan();openPayForm(p);return true;
   };
   $("scPhoto").onclick=()=>$("scFile").click();
-  $("scFile").onchange=async ev=>{
+  $("scCam").onclick=()=>$("scFile2").click();
+  const onPhoto=async ev=>{
     const f=ev.target.files[0];if(!f)return;
     try{
       await loadJsQR();const bmp=await createImageBitmap(f);
-      const sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));const c=document.createElement("canvas");c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
-      const x=c.getContext("2d");x.drawImage(bmp,0,0,c.width,c.height);
-      const r=await decodeQR(x,c.width,c.height,null,null);
-      if(!r)msg("No QR code found in that photo.");else handle(r);
+      let r="";
+      for(const [cx,cy,cw,ch,max] of [[0,0,1,1,2000],[0,0,1,1,1000],[.15,.15,.7,.7,1600],[.3,.3,.4,.4,1200]]){
+        const sw=bmp.width*cw,sh=bmp.height*ch,sc=Math.min(1,max/Math.max(sw,sh));
+        const c=document.createElement("canvas");c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);
+        const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(bmp,bmp.width*cx,bmp.height*cy,sw,sh,0,0,c.width,c.height);
+        r=await decodeQR(x,c.width,c.height,null,null);if(r)break;
+      }
+      if(!r)msg("No QR code found in that photo. Move closer so the QR fills most of the photo.");else handle(r);
     }catch(e){msg("Couldn't read that photo.")}
+    ev.target.value="";
   };
+  $("scFile").onchange=onPhoto;$("scFile2").onchange=onPhoto;
   try{
     await loadJsQR();
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
     if(!scan||scan.stop){stream.getTracks().forEach(t=>t.stop());return}
     scan.stream=stream;const v=layer.querySelector("video");v.srcObject=stream;await v.play().catch(()=>{});
     const c=document.createElement("canvas"),x=c.getContext("2d",{willReadFrequently:true});
-    const me=scan;let last=0;
+    const me=scan;let last=0,frames=0;
     let det=null;try{if("BarcodeDetector" in window)det=new BarcodeDetector({formats:["qr_code"]})}catch(e){}
     const tick=async ts=>{
       if(!scan||scan!==me||me.stop)return;
       if(ts-last>120&&v.videoWidth){
-        last=ts;const sc=Math.min(1,1280/v.videoWidth);c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);
-        x.drawImage(v,0,0,c.width,c.height);
+        last=ts;frames++;
+        // rotate through three views of the frame: whole frame, a smaller copy (helps with grain and glare), and the centre at full sharpness
+        const mode=frames%3,vw=v.videoWidth,vh=v.videoHeight;
+        let sx=0,sy=0,sw=vw,sh=vh,max=1280;
+        if(mode===1)max=640;
+        if(mode===2){sw=vw*.6;sh=vh*.6;sx=(vw-sw)/2;sy=(vh-sh)/2}
+        const sc=Math.min(1,max/sw);c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);
+        x.drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);
         const txt=await decodeQR(x,c.width,c.height,det,c);
         if(me.stop||scan!==me)return;
         if(txt&&handle(txt))return;
+        const dbg=$("scDbg");if(dbg)dbg.textContent=vw+"×"+vh+" · scanning ("+frames+")"+(frames>40?" · stuck? tap Take photo":"");
       }
       requestAnimationFrame(tick);
     };
