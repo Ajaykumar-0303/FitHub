@@ -458,11 +458,13 @@ function catOf(e){
 function valid(e){return typeof e.date==="string"&&typeof e.amount==="number"&&isFinite(e.amount)}
 function entriesIn(ym){return S.entries.filter(e=>valid(e)&&e.date.slice(0,7)===ym)}
 function totals(ym){
-  const t={inc:0,exp:0,byCat:{},byTag:{}};
+  const t={inc:0,exp:0,sav:0,byCat:{},byTag:{}};
   entriesIn(ym).forEach(e=>{
     if(e.type==="transfer")return;
     if(e.type==="income"){t.inc+=e.amount;return}
-    t.exp+=e.amount;const c=catOf(e).id;t.byCat[c]=(t.byCat[c]||0)+e.amount;
+    const cc=catOf(e);t.byCat[cc.id]=(t.byCat[cc.id]||0)+e.amount;
+    if(cc.saving){t.sav+=e.amount;return}   // savings and investments are set aside, not spent
+    t.exp+=e.amount;
     (e.tags||[]).forEach(g=>t.byTag[g]=(t.byTag[g]||0)+e.amount);
   });
   return t;
@@ -692,7 +694,7 @@ function renderInsights(){
     `<div class="kpi"><div class="k">Spent</div><div class="v num">${esc(fmt(t.exp))}</div><div class="d ${delta==null?"muted":delta>0?"exp":"inc"}">${delta==null?"No data for last month":(delta>0?"▲ ":"▼ ")+Math.abs(Math.round(delta*100))+"% vs "+esc(shortMonth(shiftMonth(S.month,-1)))}</div></div>`+
     `<div class="kpi"><div class="k">Average / day</div><div class="v num">${elapsed?esc(fmt(avg)):"–"}</div><div class="d muted">${elapsed} of ${nd} days</div></div>`+
     `<div class="kpi"><div class="k">Projected month</div><div class="v num">${isCur&&elapsed?esc(fmt(avg*nd)):esc(fmt(t.exp))}</div><div class="d muted">${isCur?"At this pace":"Final total"}</div></div>`+
-    `<div class="kpi"><div class="k">Saved</div><div class="v num ${saved!=null&&saved<0?"exp":""}">${saved==null?"–":Math.round(saved*100)+"%"}</div><div class="d muted">${saved==null?"Log income to see this":esc(fmt(t.inc-t.exp))+" left"}</div></div>`;
+    `<div class="kpi"><div class="k">Saved / invested</div><div class="v num ${saved!=null&&saved<0?"exp":""}">${saved==null?"–":Math.round(saved*100)+"%"}</div><div class="d muted">${saved==null?"Log income to see this":esc(fmt(t.inc-t.exp))+" left"+(t.sav?" · "+esc(fmt(t.sav,{whole:1}))+" of it invested":"")}</div></div>`;
   const per=new Array(nd).fill(0);entriesIn(S.month).forEach(e=>{if(e.type==="expense")per[+e.date.slice(8,10)-1]+=e.amount});
   const mx=Math.max(...per);const hi=per.indexOf(mx);
   $("dailyChart").innerHTML=svgBars(per,per.map((_,i)=>String(i+1)),{bw:7,gap:3,colors:["var(--accent)"],hi,label:"Spending per day",showLabel:i=>i===0||(i+1)%5===0||i===nd-1});
@@ -701,7 +703,7 @@ function renderInsights(){
   const tv=months.map(m=>{const x=totals(m);return[x.inc,x.exp]});
   $("trendChart").innerHTML=svgBars(tv,months.map(shortMonth),{bw:28,gap:12,colors:["var(--inc)","var(--exp)"],label:"Income and spending, last 6 months",showLabel:()=>true});
   const cats=Object.entries(t.byCat).sort((a,b)=>b[1]-a[1]);const cmax=cats.length?cats[0][1]:0;
-  $("catBars").innerHTML=cats.length?cats.map(([id,v])=>{const c=catById(id)||{name:"Other",emoji:"📦"};const tg=+c.target||0;return hbar(esc(c.emoji+" "+c.name),v,cmax,`${Math.round(v/t.exp*100)}%${tg?` · target ${esc(fmt(tg,{whole:1}))}`:""}`)}).join(""):`<span class="muted">Log an expense to see the breakdown.</span>`;
+  $("catBars").innerHTML=cats.length?cats.map(([id,v])=>{const c=catById(id)||{name:"Other",emoji:"📦"};const tg=+c.target||0;return hbar(esc(c.emoji+" "+c.name+(c.saving?" (saved)":"")),v,cmax,`${Math.round(v/(t.exp+t.sav)*100)}%${tg?` · target ${esc(fmt(tg,{whole:1}))}`:""}`)}).join(""):`<span class="muted">Log an expense to see the breakdown.</span>`;
   const tags=Object.entries(t.byTag).sort((a,b)=>b[1]-a[1]);
   $("tagBars").innerHTML=tags.length?tags.map(([g,v])=>hbar("#"+esc(g),v,tags[0][1])).join(""):`<span class="muted">Add tags to your entries to group spending across categories.</span>`;
   const wd=[0,0,0,0,0,0,0];entriesIn(S.month).forEach(e=>{if(e.type!=="expense")return;const[y,m,d]=e.date.split("-").map(Number);wd[(new Date(y,m-1,d).getDay()+6)%7]+=e.amount});
@@ -953,15 +955,16 @@ function openCat(id,groupId){
     <div class="seg" role="group" aria-label="Category type"><button type="button" class="e" id="ctE" aria-pressed="${c.type==="expense"}">Expense</button><button type="button" class="i" id="ctI" aria-pressed="${c.type==="income"}">Income</button></div>
     <div class="row2" id="ctExpOnly"><div class="field"><label for="ctGroup">Group</label><select id="ctGroup">${S.settings.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select></div>
     <div class="field"><label for="ctTarget">Monthly target</label><input id="ctTarget" type="number" inputmode="decimal" min="0" step="1" value="${c.target||""}" placeholder="None"></div></div>
+    <label class="datechip" id="ctSavRow" style="font-size:.9rem;color:var(--fg)"><input type="checkbox" id="ctSav" style="height:auto;width:auto"> Counts as savings or investing, not spending</label>
     <p class="err" id="ctErr" hidden></p>
     <div class="btnrow">${isNew?"":`<button class="btn danger" type="button" id="ctDel">Delete</button>`}<span style="flex:1"></span><button class="btn" type="button" id="ctCancel">Cancel</button><button class="btn primary" type="button" id="ctSave">Save</button></div>`,()=>{
     let type=c.type;$("ctGroup").value=c.group||S.settings.groups[0].id;
-    const setT=t=>{type=t;$("ctE").setAttribute("aria-pressed",t==="expense");$("ctI").setAttribute("aria-pressed",t==="income");$("ctExpOnly").hidden=t==="income"};setT(type);
+    const setT=t=>{type=t;$("ctE").setAttribute("aria-pressed",t==="expense");$("ctI").setAttribute("aria-pressed",t==="income");$("ctExpOnly").hidden=t==="income";$("ctSavRow").hidden=t==="income"};$("ctSav").checked=!!c.saving;setT(type);
     $("ctE").onclick=()=>setT("expense");$("ctI").onclick=()=>setT("income");
     $("ctCancel").onclick=closeModal;
     $("ctSave").onclick=()=>{
       const name=$("ctName").value.trim();if(!name){const er=$("ctErr");er.hidden=false;er.textContent="Give the category a name.";return}
-      const upd={...c,name,emoji:$("ctEmoji").value.trim()||"🏷️",type,group:type==="income"?"":$("ctGroup").value,target:type==="income"?0:Math.max(0,+$("ctTarget").value||0)};
+      const upd={...c,name,emoji:$("ctEmoji").value.trim()||"🏷️",type,group:type==="income"?"":$("ctGroup").value,target:type==="income"?0:Math.max(0,+$("ctTarget").value||0),saving:type==="expense"&&$("ctSav").checked};
       if(isNew)S.settings.cats.push(upd);else S.settings.cats[S.settings.cats.findIndex(x=>x.id===c.id)]=upd;
       saveSettings();closeModal();render();toast(isNew?"Category added":"Category saved");
     };
@@ -1100,7 +1103,7 @@ function renderHome(){
   const soon=upcoming(7);if(soon.length)al.push(`<div class="alert ok"><span>🔁</span><span><b>Coming up</b>${soon.map(x=>esc(x.name)+" · "+esc(fmt(x.amount,{whole:1}))+" on "+esc(shortDay(x.date))).join("<br>")}</span></div>`);
   h+=al.join("");
   // donut
-  const cats=Object.entries(t.byCat).sort((a,b)=>b[1]-a[1]);
+  const cats=Object.entries(t.byCat).filter(([id])=>!(catById(id)||{}).saving).sort((a,b)=>b[1]-a[1]);
   if(cats.length){const top=cats.slice(0,5);const rest=cats.slice(5).reduce((a,x)=>a+x[1],0);
     const items=top.map(([id,v],i)=>{const c=catById(id)||{name:"Other",emoji:"📦"};return{v,label:c.name,color:PALETTE[i]}});if(rest>0)items.push({v:rest,label:"Everything else",color:PALETTE[7]});
     h+=`<div class="panel"><div class="sec"><h3>Where it went</h3><span class="muted" style="font-size:.8rem">${esc(monthLabel(S.month))}</span></div><div class="donutwrap">${donut(items)}<div class="dleg">${items.map(x=>`<div><i style="background:${x.color}"></i><span>${esc(x.label)}</span><b class="num">${Math.round(x.v/t.exp*100)}%</b></div>`).join("")}</div></div></div>`}
