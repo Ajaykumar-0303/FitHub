@@ -278,6 +278,27 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
 .segs3{grid-template-columns:repeat(3,1fr)!important}
 .seg button[aria-pressed="true"].t{background:var(--accent-soft);color:var(--accent)}
 .hint2{font-size:.8rem;color:var(--muted);margin:0}
+
+.scanbanner{display:flex;align-items:center;gap:14px;width:100%;border:0;border-radius:22px;padding:14px 16px;text-align:left;color:#fff;background:linear-gradient(135deg,#0f9d68,#12b886);box-shadow:0 14px 28px -16px rgba(15,157,104,.9)}
+.scanbanner b{display:block;font-size:1.05rem}.scanbanner small{opacity:.9;font-size:.8rem}
+.scanbanner .qrico{width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.22);display:grid;place-items:center;flex:0 0 auto}
+.scanbanner .qrico svg{width:26px;height:26px}.scanbanner .chev{margin-left:auto;font-size:1.6rem;opacity:.9}
+.scanfab{position:fixed;z-index:16;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(76px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;border:0;border-radius:999px;height:48px;padding:0 16px 0 12px;background:#0f9d68;color:#fff;font-weight:700;font-size:.9rem;box-shadow:0 12px 24px -8px rgba(15,157,104,.8)}
+.scanfab svg{width:22px;height:22px}
+.scanlayer{position:fixed;inset:0;z-index:70;background:#000;color:#fff;display:flex;flex-direction:column}
+.scanlayer video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scanlayer .bar{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:max(14px,env(safe-area-inset-top,0px)) 16px 10px;background:linear-gradient(#000a,transparent)}
+.scanlayer .bar b{font-size:1.05rem}
+.scanlayer .x{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:1.2rem}
+.scanlayer .frame{position:relative;z-index:1;margin:auto;width:min(68vw,300px);aspect-ratio:1;border-radius:24px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);border:3px solid #fff}
+.scanlayer .msg{position:relative;z-index:2;text-align:center;padding:8px 20px;font-size:.92rem;min-height:40px}
+.scanlayer .acts{position:relative;z-index:2;display:flex;gap:10px;padding:8px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.scanlayer .acts button{flex:1;height:48px;border:0;border-radius:14px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;backdrop-filter:blur(6px)}
+.payee{display:flex;gap:12px;align-items:center;background:var(--sunk);border-radius:16px;padding:12px 14px}
+.payee .emo{width:42px;height:42px;font-size:1.3rem;border-radius:14px;background:var(--surface)}
+.payee b{display:block}.payee small{color:var(--muted);word-break:break-all}
+.bigamt{font-size:2.2rem;font-weight:700;text-align:center;height:64px;border:1px solid var(--line);border-radius:16px;background:var(--surface);width:100%;font-family:var(--f-num)}
+.paybtn{height:54px;border:0;border-radius:16px;background:linear-gradient(135deg,#0f9d68,#12b886);color:#fff;font-weight:800;font-size:1.05rem;width:100%}
 </style>
 </head>
 <body>
@@ -391,6 +412,7 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
   <button type="button" data-tab="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>More</button>
 </div></nav>
 
+<button class="scanfab" id="scanFab" type="button" aria-label="Scan and pay"><span id="scanFabIco"></span>Scan &amp; Pay</button>
 <div id="modalRoot"></div>
 
 <script>
@@ -552,6 +574,7 @@ function mergeSettings(d){
   if(!Array.isArray(s.accounts)||!s.accounts.length)s.accounts=clone(DEFAULTS.accounts);
   if(!Array.isArray(s.goals))s.goals=[];
   if(!Array.isArray(s.recurring))s.recurring=[];
+  if(!s.payees||typeof s.payees!=="object"||Array.isArray(s.payees))s.payees={};
   if(!CURRENCIES.includes(s.currency))CURRENCIES.push(s.currency);
   return s;
 }
@@ -893,14 +916,12 @@ async function qaSave(catId){
   if(S.quick){body.expr=QA.expr||"";const b2={...body};delete b2.expr;
     try{await addEntry(b2)}catch(e){quickDone(null,"Couldn't save. Try again.");return}
     QA=null;quickDone(body);return}
-  const pay=QA.pay;let saved=null;
-  try{saved=await addEntry(body)}catch(e){toast(e&&e.code==="quota_exceeded"?"Storage is full. Delete old entries and try again.":"Couldn't save. Check your connection and try again.");return}
+  try{await addEntry(body)}catch(e){toast(e&&e.code==="quota_exceeded"?"Storage is full. Delete old entries and try again.":"Couldn't save. Check your connection and try again.");return}
   if(body.date.slice(0,7)!==S.month)S.month=body.date.slice(0,7);
   let td=0;S.entries.forEach(x=>{if(valid(x)&&x.date===todayStr()&&x.type==="expense")td+=x.amount});
   render();
   toast(body.type==="income"?`Saved ${fmt(amount)} income`:`Saved ${fmt(amount)} · spent today ${fmt(td)}`);
   QA=null;
-  if(pay&&saved)openPayApps(saved);
 }
 function tagChips(sel){return S.settings.tags.map(g=>`<button type="button" class="chip" data-tag="${esc(g)}" aria-pressed="${sel.includes(g)}">#${esc(g)}</button>`).join("")||`<span class="muted" style="font-size:.84rem">No tags yet. Add one below.</span>`}
 function bindTagChips(boxId,sel){
@@ -1093,9 +1114,10 @@ function donut(items){
 function renderHome(){
   const bal=balances();const total=S.settings.accounts.reduce((a,x)=>a+bal[x.id],0);
   const f=freeInfo(S.month);const t=f.t;
-  let h=`<div class="bal"><div><div class="lbl">Net worth</div><p class="big num">${total<0?"−":""}${esc(fmt(Math.abs(total)))}</p></div>
+  let h=`<button type="button" class="scanbanner" id="hmScan"><span class="qrico">${QR_SVG}</span><span><b>Scan &amp; Pay</b><small>Scan a shop QR, confirm, pay</small></span><span class="chev">›</span></button>
+  <div class="bal"><div><div class="lbl">Net worth</div><p class="big num">${total<0?"−":""}${esc(fmt(Math.abs(total)))}</p></div>
     <div class="accs">${S.settings.accounts.map(a=>`<button type="button" class="acc" data-editacc="${esc(a.id)}"><small>${esc(a.emoji)} ${esc(a.name)}</small><b class="num">${bal[a.id]<0?"−":""}${esc(fmt(Math.abs(bal[a.id]),{whole:1}))}</b></button>`).join("")}</div>
-    <div class="balactions"><button type="button" id="hmPay">💸 Pay</button><button type="button" id="hmXfer">⇄ Transfer</button><button type="button" id="hmAcc">+ Account</button></div></div>`;
+    <div class="balactions"><button type="button" id="hmXfer">⇄ Transfer</button><button type="button" id="hmAcc">+ Account</button></div></div>`;
   h+=`<div class="trio"><div class="mini"><div class="k">Income</div><div class="v num inc">${esc(fmt(t.inc,{whole:1}))}</div></div><div class="mini"><div class="k">Spent</div><div class="v num exp">${esc(fmt(t.exp,{whole:1}))}</div></div><div class="mini"><div class="k">Net</div><div class="v num ${t.inc-t.exp<0?"exp":"inc"}">${t.inc-t.exp<0?"−":""}${esc(fmt(Math.abs(t.inc-t.exp),{whole:1}))}</div></div></div>`;
   // alerts
   const al=[];
@@ -1120,8 +1142,8 @@ function renderHome(){
     const ea=e.target.closest("[data-editacc]");if(ea){openAccount(ea.dataset.editacc);return}
     const ed=e.target.closest("[data-edit]");if(ed){openEdit(ed.dataset.edit);return}
     const g=e.target.closest("[data-goal]");if(g){openGoal(g.dataset.goal);return}
-    if(e.target.closest("#hmPay"))openQuickAdd({type:"expense",pay:true});
-    else if(e.target.closest("#hmXfer"))openQuickAdd({type:"transfer"});
+    if(e.target.closest("#hmScan")){openScan();return}
+    if(e.target.closest("#hmXfer"))openQuickAdd({type:"transfer"});
     else if(e.target.closest("#hmAcc"))openAccount(null);
     else if(e.target.closest("#hmAll")){S.filterCat=null;S.filterTag=null;location.hash="details"}
     else if(e.target.closest("#hmGoals"))location.hash="profile";
@@ -1271,39 +1293,148 @@ function openRecurring(id){
   });
 }
 
-/* ---------- pay: log it first, then open your payment app ---------- */
-const PAY_APPS=[
-  {id:"gpay",name:"Google Pay",ios:"tez://",and:"intent://#Intent;package=com.google.android.apps.nbu.paisa.user;end"},
-  {id:"phonepe",name:"PhonePe",ios:"phonepe://",and:"intent://#Intent;package=com.phonepe.app;end"},
-  {id:"paytm",name:"Paytm",ios:"paytmmp://",and:"intent://#Intent;package=net.one97.paytm;end"},
-  {id:"bhim",name:"BHIM / other UPI app",ios:"upi://",and:"upi://pay"}
-];
+/* ---------- scan & pay: scan the shop QR, confirm on one screen, pay ---------- */
+const QR_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="7" y="7" width="4" height="4" rx=".6"/><rect x="13" y="7" width="4" height="4" rx=".6"/><rect x="7" y="13" width="4" height="4" rx=".6"/><path d="M13 13h1.5v1.5M17 13v4h-4"/></svg>';
+$("scanFabIco").innerHTML=QR_SVG;$("scanFab").onclick=()=>openScan();
 const isAndroid=/Android/i.test(navigator.userAgent);
-function openPayApps(e){
-  const pref=S.settings.payApp;const apps=PAY_APPS.slice().sort((a,b)=>(a.id===pref?-1:b.id===pref?1:0));
-  openModal(`<div class="shead"><h2>Saved. Now pay</h2></div>
-    <div class="done" style="padding-top:0"><p class="amt num">${esc(fmt(e.amount))}</p><div><b>${esc(e.note||"Payment")}</b></div></div>
-    <p class="hint2">Your entry is saved. Open your payment app to send the money. When you come back, I'll ask if it went through.</p>
-    <div class="catlist">${apps.map(a=>`<button type="button" class="catpick" data-payapp="${a.id}">${esc(a.name)}${a.id===pref?" · last used":""}</button>`).join("")}</div>
-    <div class="sactions"><button class="btn" type="button" id="payLater" style="grid-column:1/-1">Not now (keep the entry)</button></div>`,()=>{
-    $("payLater").onclick=closeModal;
-    document.querySelectorAll("[data-payapp]").forEach(b=>b.onclick=()=>launchPay(e,PAY_APPS.find(a=>a.id===b.dataset.payapp)));
+const PAY_APPS=[
+  {id:"gpay",name:"Google Pay",ios:"tez://upi/pay?",iosOpen:"tez://",pkg:"com.google.android.apps.nbu.paisa.user"},
+  {id:"phonepe",name:"PhonePe",ios:"phonepe://pay?",iosOpen:"phonepe://",pkg:"com.phonepe.app"},
+  {id:"paytm",name:"Paytm",ios:"paytmmp://pay?",iosOpen:"paytmmp://",pkg:"net.one97.paytm"},
+  {id:"bhim",name:"BHIM / other",ios:"upi://pay?",iosOpen:"upi://pay",pkg:""}
+];
+function payUrl(app,q){
+  if(isAndroid){
+    if(!q)return app.pkg?`intent://#Intent;package=${app.pkg};end`:"upi://pay";
+    return app.pkg?`intent://pay?${q}#Intent;scheme=upi;package=${app.pkg};end`:`upi://pay?${q}`;
+  }
+  return q?app.ios+q:app.iosOpen;
+}
+// upi://pay?pa=shop@bank&pn=Shop%20Name&am=120&tn=...
+function parseUpi(text){
+  const t=String(text||"").trim();
+  const m=t.match(/^upi:\/\/pay\?(.*)$/i);if(!m)return null;
+  const q=new URLSearchParams(m[1]);const pa=(q.get("pa")||"").trim();if(!pa)return null;
+  const am=parseFloat(q.get("am")||"");
+  return {pa,pn:(q.get("pn")||"").trim(),am:isFinite(am)&&am>0?am:null,tn:(q.get("tn")||"").trim(),q};
+}
+let scan=null;
+function stopScan(){
+  if(!scan)return;scan.stop=true;
+  try{scan.stream&&scan.stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  const l=$("scanLayer");if(l)l.remove();scan=null;
+}
+function loadJsQR(){return window.jsQR?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src="/money/jsQR.js";s.onload=res;s.onerror=()=>rej(new Error("scanner"));document.head.appendChild(s)})}
+async function openScan(){
+  stopScan();document.removeEventListener("keydown",qaKeys);
+  const layer=document.createElement("div");layer.className="scanlayer";layer.id="scanLayer";
+  layer.innerHTML=`<video playsinline muted autoplay></video><div class="bar"><b>Scan &amp; Pay</b><button class="x" type="button" id="scClose" aria-label="Close">✕</button></div><div class="frame" aria-hidden="true"></div><div class="msg" id="scMsg" role="status">Point the camera at the shop's UPI QR code</div><div class="acts"><button type="button" id="scType">Type it instead</button><button type="button" id="scPhoto">From a photo</button></div><input type="file" id="scFile" accept="image/*" hidden>`;
+  document.body.appendChild(layer);
+  scan={stop:false,stream:null};
+  const msg=t=>{const m=$("scMsg");if(m)m.textContent=t};
+  $("scClose").onclick=stopScan;
+  $("scType").onclick=()=>{stopScan();openPayForm(null)};
+  const handle=text=>{
+    const p=parseUpi(text);
+    if(!p){msg("That isn't a UPI payment QR. Try another.");return false}
+    try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
+    stopScan();openPayForm(p);return true;
+  };
+  $("scPhoto").onclick=()=>$("scFile").click();
+  $("scFile").onchange=async ev=>{
+    const f=ev.target.files[0];if(!f)return;
+    try{
+      await loadJsQR();const bmp=await createImageBitmap(f);
+      const sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));const c=document.createElement("canvas");c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+      const x=c.getContext("2d");x.drawImage(bmp,0,0,c.width,c.height);
+      const r=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"attemptBoth"});
+      if(!r)msg("No QR code found in that photo.");else handle(r.data);
+    }catch(e){msg("Couldn't read that photo.")}
+  };
+  try{
+    await loadJsQR();
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+    if(!scan||scan.stop){stream.getTracks().forEach(t=>t.stop());return}
+    scan.stream=stream;const v=layer.querySelector("video");v.srcObject=stream;await v.play().catch(()=>{});
+    const c=document.createElement("canvas"),x=c.getContext("2d",{willReadFrequently:true});
+    const me=scan;let last=0;
+    const tick=ts=>{
+      if(!scan||scan!==me||me.stop)return;
+      if(ts-last>120&&v.videoWidth){
+        last=ts;const sc=Math.min(1,640/v.videoWidth);c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);
+        x.drawImage(v,0,0,c.width,c.height);
+        const r=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"dontInvert"});
+        if(r&&r.data&&handle(r.data))return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }catch(e){
+    if(!$("scMsg")||$("scMsg").textContent!=="Point the camera at the shop's UPI QR code")return;
+    msg(e&&e.name==="NotAllowedError"?"Camera is blocked. Allow it in your browser settings, or use From a photo.":"Couldn't start the camera. Use From a photo, or type it instead.");
+  }
+}
+function openPayForm(p){
+  const payees=S.settings.payees||{};const mem=p&&payees[p.pa]||{};
+  const cats=S.settings.cats.filter(c=>c.type==="expense");
+  let catId=catById(mem.catId)?mem.catId:catById(S.settings.lastPayCat)?S.settings.lastPayCat:(catById("other")?"other":cats[0].id);
+  let acc=accById(mem.acc)?mem.acc:accDefault();
+  let appId=PAY_APPS.some(a=>a.id===S.settings.payApp)?S.settings.payApp:PAY_APPS[0].id;
+  openModal(`<div class="shead"><h2>Pay</h2><button class="textbtn" type="button" id="pfClose">Cancel</button></div>
+    ${p?`<div class="payee"><span class="emo">🏪</span><span><b>${esc(p.pn||"Shop")}</b><small>${esc(p.pa)}</small></span></div>`:`<p class="hint2">No QR: fill in the details, then scan or enter the shop in your payment app.</p>`}
+    <input class="bigamt" id="pfAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="${esc(curSymbol())} 0" value="${p&&p.am?esc(p.am):""}" aria-label="Amount">
+    <p class="err" id="pfErr" hidden></p>
+    <input class="notein" id="pfNote" type="text" maxlength="80" placeholder="What is it for?" value="${esc(mem.note||(p&&(p.tn||p.pn))||"")}" aria-label="Description">
+    <div class="flabel">Category</div>
+    <div class="chips scroll" id="pfCats">${cats.map(c=>`<button type="button" class="chip" data-c="${esc(c.id)}" aria-pressed="${c.id===catId}">${esc(c.emoji)} ${esc(c.name)}</button>`).join("")}</div>
+    <div class="flabel">Account</div>
+    <div class="chips scroll" id="pfAccs">${S.settings.accounts.map(a=>`<button type="button" class="chip" data-a="${esc(a.id)}" aria-pressed="${a.id===acc}">${esc(a.emoji)} ${esc(a.name)}</button>`).join("")}</div>
+    <div class="flabel">Pay with</div>
+    <div class="chips scroll" id="pfApps">${PAY_APPS.map(a=>`<button type="button" class="chip" data-p="${a.id}" aria-pressed="${a.id===appId}">${esc(a.name)}</button>`).join("")}</div>
+    <button class="paybtn" id="pfGo" type="button">Pay</button>`,()=>{
+    const pick=(box,attr,set)=>$(box).onclick=e=>{const b=e.target.closest("["+attr+"]");if(!b)return;set(b.getAttribute(attr));$(box).querySelectorAll("["+attr+"]").forEach(x=>x.setAttribute("aria-pressed",x===b))};
+    pick("pfCats","data-c",v=>catId=v);pick("pfAccs","data-a",v=>acc=v);pick("pfApps","data-p",v=>appId=v);
+    const label=()=>{const v=calc($("pfAmt").value);$("pfGo").textContent=v>0?"Pay "+fmt(v):"Pay"};
+    $("pfAmt").addEventListener("input",label);label();
+    $("pfClose").onclick=closeModal;
+    try{(p&&p.am?$("pfNote"):$("pfAmt")).focus()}catch(e){}
+    $("pfGo").onclick=async()=>{
+      const amount=calc($("pfAmt").value),er=$("pfErr");
+      if(!(amount>0)){er.hidden=false;er.textContent="Enter the amount.";$("pfAmt").focus();return}
+      er.hidden=true;
+      const note=$("pfNote").value.trim()||(p&&p.pn)||"UPI payment";
+      const c=catById(catId);
+      const tags=S.settings.tags.includes("UPI")?["UPI"]:[];
+      const app=PAY_APPS.find(a=>a.id===appId);
+      // remember this shop and the choices for next time
+      S.settings.lastPayCat=catId;S.settings.payApp=appId;
+      if(p){S.settings.payees=S.settings.payees||{};delete S.settings.payees[p.pa];S.settings.payees[p.pa]={name:p.pn,catId,acc,note};
+        const keys=Object.keys(S.settings.payees);if(keys.length>150)keys.slice(0,keys.length-150).forEach(k=>delete S.settings.payees[k])}
+      saveSettings();
+      const e=await addEntry({type:"expense",amount,date:todayStr(),catId,category:c?c.name:"",note,tags,ts:Date.now(),acc,accTo:""});
+      closeModal();
+      let q="";
+      if(p){const u=new URLSearchParams(p.q.toString());
+        if(!p.am||Math.abs(p.am-amount)>0.004)u.set("am",amount.toFixed(2));
+        if(!u.get("tn"))u.set("tn",note.slice(0,50));
+        if(!u.get("cu"))u.set("cu","INR");
+        q=u.toString().replace(/\+/g,"%20")}
+      launchApp(e,app,payUrl(app,q),!!p);
+    };
   });
 }
 let launchTimer=null;
-function launchPay(e,app){
-  if(S.settings.payApp!==app.id){S.settings.payApp=app.id;saveSettings()}
+function launchApp(e,app,url,prefilled){
   ls("money.pendingPay",JSON.stringify({id:e.id,at:Date.now()}));
-  closeModal();
-  launchTimer=setTimeout(()=>{ // the page is still in front: the app did not open
-    ls("money.pendingPay",""); toast(app.name+" didn't open. Is it installed? Your entry is saved.");
-  },1800);
-  location.href=isAndroid?app.and:app.ios;
+  launchTimer=setTimeout(()=>{ls("money.pendingPay","");toast(app.name+" didn't open. Is it installed? Your entry is saved.")},1800);
+  if(!prefilled)toast("Saved. Scan or enter the shop in "+app.name+".");
+  window.__lastPayUrl=url;
+  location.href=url;
 }
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&launchTimer){clearTimeout(launchTimer);launchTimer=null} else if(!document.hidden)setTimeout(askPending,400) });
 function askPending(){
   let p=null;try{p=JSON.parse(ls("money.pendingPay")||"null")}catch(x){}
-  if(!p||!p.id||$("scrim"))return;
+  if(!p||!p.id||$("scrim")||scan)return;
   const e=S.entries.find(x=>x.id===p.id);
   if(!e){ls("money.pendingPay","");return}
   openModal(`<div class="shead"><h2>Did the payment go through?</h2></div>
@@ -1385,7 +1516,7 @@ function setTab(t){
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{if(location.hash==="#"+b.dataset.tab)setTab(b.dataset.tab);else location.hash=b.dataset.tab});
 function route(){
   const h=location.hash.replace("#","");
-  if(h==="pay"){if(S.tab!=="home")setTab("home");history.replaceState(null,"",location.pathname);openQuickAdd({type:"expense",pay:true});return}
+  if(h==="pay"){if(S.tab!=="home")setTab("home");history.replaceState(null,"",location.pathname);openScan();return}
   if(h==="add"){if(S.tab!=="home")setTab("home");S.month=todayStr().slice(0,7);render();openQuickAdd();return}
   setTab(h||"home");
 }
