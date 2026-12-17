@@ -861,18 +861,16 @@ function renderQA(){
   const presetCat=QA.catId&&catById(QA.catId);
   if(QA.step==="amount"){
     openModal(`<div class="shead"><h2>Amount</h2>${presetCat?`<span class="muted">${esc(presetCat.emoji)} ${esc(presetCat.name)}</span>`:""}</div>
-      ${presetCat?"":`<div class="seg segs3" role="group" aria-label="Entry type"><button type="button" class="e" id="qaE" aria-pressed="${QA.type==="expense"}">Expense</button><button type="button" class="i" id="qaI" aria-pressed="${QA.type==="income"}">Income</button><button type="button" class="t" id="qaT" aria-pressed="${QA.type==="transfer"}">Transfer</button></div>`}
+      ${presetCat?"":`<div class="seg" role="group" aria-label="Entry type"><button type="button" class="e" id="qaE" aria-pressed="${QA.type==="expense"}">Expense</button><button type="button" class="i" id="qaI" aria-pressed="${QA.type==="income"}">Income</button></div>`}
       <div class="amountbox" id="qaAmt" aria-live="polite">${qaBox()}</div>
       <label class="datechip">Date <input type="date" id="qaDate" value="${esc(QA.date)}"></label>
-      ${QA.type==="transfer"?`<div class="row2"><div class="field"><label for="qaFrom">From</label><select id="qaFrom">${accOptions(QA.acc)}</select></div><div class="field"><label for="qaTo">To</label><select id="qaTo">${accOptions(QA.accTo)}</select></div></div>`
-        :`<div class="chips scroll" id="qaAccs" role="group" aria-label="Account">${S.settings.accounts.map(a=>`<button type="button" class="chip" data-acc="${esc(a.id)}" aria-pressed="${QA.acc===a.id}">${esc(a.emoji)} ${esc(a.name)}</button>`).join("")}</div>`}
       <p class="err" id="qaErr" hidden></p>
       <div class="keypad">${["7","8","9","÷","4","5","6","×","1","2","3","−",".","0","⌫","+"].map(k=>`<button type="button" data-k="${k}"${"+−×÷".includes(k)?' class="op"':""} aria-label="${{"⌫":"Delete","÷":"Divide","×":"Multiply","−":"Minus","+":"Plus"}[k]||k}">${k}</button>`).join("")}</div>
       <div class="sactions"><button class="btn" type="button" id="qaCancel">Cancel</button><button class="btn primary" type="button" id="qaGo">Done</button></div>`,()=>{
       document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>qaPress(b.dataset.k));
       $("qaCancel").onclick=closeModal;$("qaGo").onclick=qaNext;
       $("qaDate").onchange=e=>{if(e.target.value)QA.date=e.target.value};
-      if($("qaE")){$("qaE").onclick=()=>{QA.type="expense";renderQA()};$("qaI").onclick=()=>{QA.type="income";renderQA()};$("qaT").onclick=()=>{QA.type="transfer";renderQA()}}
+      if($("qaE")){$("qaE").onclick=()=>{QA.type="expense";renderQA()};$("qaI").onclick=()=>{QA.type="income";renderQA()}}
       if($("qaAccs"))$("qaAccs").onclick=e=>{const b=e.target.closest("[data-acc]");if(!b)return;QA.acc=b.dataset.acc;document.querySelectorAll("#qaAccs [data-acc]").forEach(x=>x.setAttribute("aria-pressed",x===b))};
       if($("qaFrom")){$("qaFrom").onchange=e=>QA.acc=e.target.value;$("qaTo").onchange=e=>QA.accTo=e.target.value}
       document.addEventListener("keydown",qaKeys);
@@ -946,7 +944,6 @@ function openEdit(id){
     <div class="row2"><div class="field"><label for="edAmt">Amount</label><input id="edAmt" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(en.amount)}"></div>
     <div class="field"><label for="edDate">Date</label><input id="edDate" type="date" value="${esc(en.date)}"></div></div>
     <div class="field"><label for="edCat">Category</label><select id="edCat">${opts()}</select></div>
-    <div class="field"><label for="edAcc">Account</label><select id="edAcc">${accOptions(accOf(en))}</select></div>
     <div class="field"><label for="edNote">Description</label><input id="edNote" type="text" maxlength="80" value="${esc(en.note||"")}"></div>
     <div class="flabel">Tags</div><div class="chips" id="edTags">${tagChips(E.tags)}</div>
     <div class="newtag"><input id="edNewTag" type="text" maxlength="24" placeholder="New tag"><button class="pill" type="button" id="edAddTag">Add tag</button></div>
@@ -963,7 +960,7 @@ function openEdit(id){
       const amount=Math.round(parseFloat($("edAmt").value)*100)/100;const date=$("edDate").value;
       if(!(amount>0)||!date){const er=$("edErr");er.hidden=false;er.textContent="Enter an amount above zero and a date.";return}
       const c=catById($("edCat").value);
-      const body={type:E.type,amount,date,catId:c.id,category:c.name,note:$("edNote").value.trim(),tags:E.tags,ts:en.ts||Date.now(),acc:$("edAcc").value,accTo:""};
+      const body={type:E.type,amount,date,catId:c.id,category:c.name,note:$("edNote").value.trim(),tags:E.tags,ts:en.ts||Date.now(),acc:accOf(en),accTo:""};
       closeModal();try{await saveEntry(id,body);toast("Changes saved")}catch(err){toast("Couldn't save. Try again.")}
     };
   });
@@ -1112,12 +1109,8 @@ function donut(items){
 
 /* ---------- home ---------- */
 function renderHome(){
-  const bal=balances();const total=S.settings.accounts.reduce((a,x)=>a+bal[x.id],0);
   const f=freeInfo(S.month);const t=f.t;
-  let h=`<button type="button" class="scanbanner" id="hmScan"><span class="qrico">${QR_SVG}</span><span><b>Scan &amp; Pay</b><small>Scan a shop QR, confirm, pay</small></span><span class="chev">›</span></button>
-  <div class="bal"><div><div class="lbl">Net worth</div><p class="big num">${total<0?"−":""}${esc(fmt(Math.abs(total)))}</p></div>
-    <div class="accs">${S.settings.accounts.map(a=>`<button type="button" class="acc" data-editacc="${esc(a.id)}"><small>${esc(a.emoji)} ${esc(a.name)}</small><b class="num">${bal[a.id]<0?"−":""}${esc(fmt(Math.abs(bal[a.id]),{whole:1}))}</b></button>`).join("")}</div>
-    <div class="balactions"><button type="button" id="hmXfer">⇄ Transfer</button><button type="button" id="hmAcc">+ Account</button></div></div>`;
+  let h=`<button type="button" class="scanbanner" id="hmScan"><span class="qrico">${QR_SVG}</span><span><b>Scan &amp; Pay</b><small>Scan a shop QR, confirm, pay</small></span><span class="chev">›</span></button>`;
   h+=`<div class="trio"><div class="mini"><div class="k">Income</div><div class="v num inc">${esc(fmt(t.inc,{whole:1}))}</div></div><div class="mini"><div class="k">Spent</div><div class="v num exp">${esc(fmt(t.exp,{whole:1}))}</div></div><div class="mini"><div class="k">Net</div><div class="v num ${t.inc-t.exp<0?"exp":"inc"}">${t.inc-t.exp<0?"−":""}${esc(fmt(Math.abs(t.inc-t.exp),{whole:1}))}</div></div></div>`;
   // alerts
   const al=[];
@@ -1143,8 +1136,6 @@ function renderHome(){
     const ed=e.target.closest("[data-edit]");if(ed){openEdit(ed.dataset.edit);return}
     const g=e.target.closest("[data-goal]");if(g){openGoal(g.dataset.goal);return}
     if(e.target.closest("#hmScan")){openScan();return}
-    if(e.target.closest("#hmXfer"))openQuickAdd({type:"transfer"});
-    else if(e.target.closest("#hmAcc"))openAccount(null);
     else if(e.target.closest("#hmAll")){S.filterCat=null;S.filterTag=null;location.hash="details"}
     else if(e.target.closest("#hmGoals"))location.hash="profile";
   };
@@ -1195,7 +1186,7 @@ function renderMoreTop(){
     return `<div class="lihead" style="display:flex;justify-content:space-between"><span>${label}</span><span class="num">${esc(fmt(sum,{whole:1}))}</span></div>`+r.map(x=>`<button type="button" class="accrow" data-editacc="${esc(x.id)}"><span class="emo">${esc(x.emoji)}</span><span>${esc(x.name)}</span><span class="num ${bal[x.id]<0?"exp":""}">${esc(fmt(bal[x.id]))}</span></button>`).join("")}).join("")}</div></div>`;
   const g=`<div class="group"><div class="sec"><h3>Goals</h3><button class="pill" id="mGoal" type="button">+ Goal</button></div>${S.settings.goals.length?S.settings.goals.map(goalCard).join(""):`<div class="empty" style="padding:14px">Save for something: a trip, a phone, an emergency fund.</div>`}</div>`;
   const r=`<div class="group"><div class="sec"><h3>Recurring</h3><button class="pill" id="mRec" type="button">+ Recurring</button></div>${S.settings.recurring.length?`<div class="list">${S.settings.recurring.map(x=>{const c=catById(x.catId);return `<button type="button" class="recrow" data-rec="${esc(x.id)}"><span class="emo">${x.type==="income"?"💼":esc(c?c.emoji:"🔁")}</span><span>${esc(x.name)}<div class="csub">${x.day==="last"?"Last day":"Day "+esc(x.day)} of every month${x.active===false?" · paused":""}</div></span><span class="num ${x.type==="income"?"inc":"exp"}">${x.type==="income"?"+":"−"}${esc(fmt(x.amount,{whole:1}))}</span></button>`}).join("")}</div>`:`<div class="empty" style="padding:14px">Rent, subscriptions or salary: added for you on their day each month.</div>`}</div>`;
-  const box=$("moreTop");box.innerHTML=a+g+r;
+  const box=$("moreTop");box.innerHTML=g+r;
   box.onclick=e=>{
     const ea=e.target.closest("[data-editacc]");if(ea){openAccount(ea.dataset.editacc);return}
     const eg=e.target.closest("[data-goal]");if(eg){openGoal(eg.dataset.goal);return}
@@ -1273,7 +1264,7 @@ function openRecurring(id){
     <div class="field"><label for="rcName">Name</label><input id="rcName" type="text" maxlength="60" value="${esc(r.name)}" placeholder="e.g. Rent, Netflix, Salary"></div>
     <div class="row2"><div class="field"><label for="rcAmt">Amount</label><input id="rcAmt" type="number" inputmode="decimal" min="0" step="0.01" value="${r.amount||""}"></div>
     <div class="field"><label for="rcDay">Day of month</label><select id="rcDay">${Array.from({length:28},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join("")}<option value="last">Last day</option></select></div></div>
-    <div class="row2"><div class="field"><label for="rcCat">Category</label><select id="rcCat"></select></div><div class="field"><label for="rcAcc">Account</label><select id="rcAcc">${accOptions(r.acc)}</select></div></div>
+    <div class="row2"><div class="field"><label for="rcCat">Category</label><select id="rcCat"></select></div></div>
     <div class="field"><label for="rcStart">Starts on</label><input id="rcStart" type="date" value="${esc(r.start||todayStr())}"></div>
     <p class="hint2">Entries are added for you on that day each month, when you open the app. Past months are filled in from the start date.</p>
     <p class="err" id="rcErr" hidden></p>
@@ -1284,7 +1275,7 @@ function openRecurring(id){
     $("rcSave").onclick=()=>{const name=$("rcName").value.trim(),amount=Math.round(parseFloat($("rcAmt").value)*100)/100,er=$("rcErr");
       if(!name||!(amount>0)){er.hidden=false;er.textContent="Give it a name and an amount above zero.";return}
       const start=$("rcStart").value||todayStr();
-      const upd={...r,name,amount,type,catId:$("rcCat").value,acc:$("rcAcc").value,day:$("rcDay").value,start,active:r.active!==false};
+      const upd={...r,name,amount,type,catId:$("rcCat").value,acc:accById(r.acc)?r.acc:accDefault(),day:$("rcDay").value,start,active:r.active!==false};
       if(isNew||start!==r.start)upd.lastRun="";   // fill in from the (new) start date
       if(isNew)S.settings.recurring.push(upd);else S.settings.recurring[S.settings.recurring.findIndex(x=>x.id===r.id)]=upd;
       saveSettings();closeModal();runRecurring();render();toast("Recurring entry saved")};
@@ -1311,10 +1302,25 @@ function payUrl(app,q){
   return q?app.ios+q:app.iosOpen;
 }
 // upi://pay?pa=shop@bank&pn=Shop%20Name&am=120&tn=...
+function tlv(x){const o=[];let i=0;while(i<x.length){if(i+4>x.length)return null;const id=x.slice(i,i+2),len=+x.slice(i+2,i+4);if(!/^\d\d$/.test(id)||!/^\d\d$/.test(x.slice(i+2,i+4))||i+4+len>x.length)return null;o.push([id,x.slice(i+4,i+4+len)]);i+=4+len}return o}
+// Reads UPI links (upi://pay?...) and bank "BharatQR" / EMV merchant codes (000201...), which many shop QR codes use.
 function parseUpi(text){
   const t=String(text||"").trim();
-  const m=t.match(/^upi:\/\/pay\?(.*)$/i);if(!m)return null;
-  const q=new URLSearchParams(m[1]);const pa=(q.get("pa")||"").trim();if(!pa)return null;
+  let q=null;
+  const m=t.match(/upi:(?:\/\/)?pay\?([^\s]*)/i);
+  if(m)q=new URLSearchParams(m[1]);
+  else if(/^0002\d\d/.test(t)){
+    const top=tlv(t);if(!top)return null;
+    let pa="";
+    for(const [id,v] of top){if(+id>=2&&+id<=51){const sub=tlv(v)||[];for(const [,sv] of sub){if(/^[\w.\-]{2,}@[A-Za-z][\w.\-]*$/.test(sv)&&!pa)pa=sv}}}
+    if(!pa)return null;
+    const g=id=>(top.find(x=>x[0]===id)||[])[1]||"";
+    q=new URLSearchParams();q.set("pa",pa);if(g("59"))q.set("pn",g("59"));if(g("52"))q.set("mc",g("52"));if(g("54"))q.set("am",g("54"));q.set("cu","INR");
+  }else{
+    try{const u=new URL(t);const pa=u.searchParams.get("pa");if(pa&&/@/.test(pa))q=u.searchParams}catch(e){}
+  }
+  if(!q)return null;
+  const pa=(q.get("pa")||"").trim();if(!pa)return null;
   const am=parseFloat(q.get("am")||"");
   return {pa,pn:(q.get("pn")||"").trim(),am:isFinite(am)&&am>0?am:null,tn:(q.get("tn")||"").trim(),q};
 }
@@ -1336,7 +1342,7 @@ async function openScan(){
   $("scType").onclick=()=>{stopScan();openPayForm(null)};
   const handle=text=>{
     const p=parseUpi(text);
-    if(!p){msg("That isn't a UPI payment QR. Try another.");return false}
+    if(!p){msg("That QR isn't a UPI payment code ("+String(text).replace(/\s+/g," ").slice(0,36)+"…). Try another.");return false}
     try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
     stopScan();openPayForm(p);return true;
   };
@@ -1353,18 +1359,22 @@ async function openScan(){
   };
   try{
     await loadJsQR();
-    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
     if(!scan||scan.stop){stream.getTracks().forEach(t=>t.stop());return}
     scan.stream=stream;const v=layer.querySelector("video");v.srcObject=stream;await v.play().catch(()=>{});
     const c=document.createElement("canvas"),x=c.getContext("2d",{willReadFrequently:true});
     const me=scan;let last=0;
-    const tick=ts=>{
+    let det=null;try{if("BarcodeDetector" in window)det=new BarcodeDetector({formats:["qr_code"]})}catch(e){}
+    const tick=async ts=>{
       if(!scan||scan!==me||me.stop)return;
       if(ts-last>120&&v.videoWidth){
-        last=ts;const sc=Math.min(1,640/v.videoWidth);c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);
+        last=ts;const sc=Math.min(1,1100/v.videoWidth);c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);
         x.drawImage(v,0,0,c.width,c.height);
-        const r=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"dontInvert"});
-        if(r&&r.data&&handle(r.data))return;
+        let txt="";
+        if(det){try{const b=await det.detect(c);if(b&&b[0])txt=b[0].rawValue||""}catch(e){}}
+        if(!txt){const r=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"dontInvert"});if(r)txt=r.data||""}
+        if(me.stop||scan!==me)return;
+        if(txt&&handle(txt))return;
       }
       requestAnimationFrame(tick);
     };
@@ -1387,13 +1397,11 @@ function openPayForm(p){
     <input class="notein" id="pfNote" type="text" maxlength="80" placeholder="What is it for?" value="${esc(mem.note||(p&&(p.tn||p.pn))||"")}" aria-label="Description">
     <div class="flabel">Category</div>
     <div class="chips scroll" id="pfCats">${cats.map(c=>`<button type="button" class="chip" data-c="${esc(c.id)}" aria-pressed="${c.id===catId}">${esc(c.emoji)} ${esc(c.name)}</button>`).join("")}</div>
-    <div class="flabel">Account</div>
-    <div class="chips scroll" id="pfAccs">${S.settings.accounts.map(a=>`<button type="button" class="chip" data-a="${esc(a.id)}" aria-pressed="${a.id===acc}">${esc(a.emoji)} ${esc(a.name)}</button>`).join("")}</div>
     <div class="flabel">Pay with</div>
     <div class="chips scroll" id="pfApps">${PAY_APPS.map(a=>`<button type="button" class="chip" data-p="${a.id}" aria-pressed="${a.id===appId}">${esc(a.name)}</button>`).join("")}</div>
     <button class="paybtn" id="pfGo" type="button">Pay</button>`,()=>{
     const pick=(box,attr,set)=>$(box).onclick=e=>{const b=e.target.closest("["+attr+"]");if(!b)return;set(b.getAttribute(attr));$(box).querySelectorAll("["+attr+"]").forEach(x=>x.setAttribute("aria-pressed",x===b))};
-    pick("pfCats","data-c",v=>catId=v);pick("pfAccs","data-a",v=>acc=v);pick("pfApps","data-p",v=>appId=v);
+    pick("pfCats","data-c",v=>catId=v);pick("pfApps","data-p",v=>appId=v);
     const label=()=>{const v=calc($("pfAmt").value);$("pfGo").textContent=v>0?"Pay "+fmt(v):"Pay"};
     $("pfAmt").addEventListener("input",label);label();
     $("pfClose").onclick=closeModal;
