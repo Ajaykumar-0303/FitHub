@@ -373,6 +373,7 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
       </div>
       <div class="panel">
         <h3>Account</h3>
+        <p class="muted" id="acctInfo" style="margin:0;font-size:.88rem"></p>
         <div class="btnrow"><button class="btn" id="signOut" type="button">Sign out</button></div>
         <a class="backlink" href="/sites/">← All my sites</a>
       </div>
@@ -714,6 +715,8 @@ function renderProfile(){
   sel.value=S.settings.currency;
   if(document.activeElement!==$("plan"))$("plan").value=S.settings.plan||"";
   renderMoreTop();
+  { const n=S.entries.filter(valid).length, last=S.entries.filter(valid).reduce((m,e)=>e.date>m?e.date:m,"");
+    $("acctInfo").textContent=S.user?`Signed in as ${S.user} · ${n} ${n===1?"entry":"entries"} saved${last?" · latest "+last:""}.`:""; }
   let h="";
   S.settings.groups.forEach(g=>{
     h+=`<button type="button" class="lihead li" data-editgroup="${esc(g.id)}" style="display:block">${esc(g.name)} · edit</button>`;
