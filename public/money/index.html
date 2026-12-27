@@ -353,6 +353,7 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
       <div class="panel"><h3>By tag</h3><div class="hbars" id="tagBars"></div></div>
       <div class="panel"><h3>By weekday</h3><div id="weekChart"></div></div>
       <div class="panel"><h3>Top things you paid for</h3><div class="hbars" id="topNotes"></div></div>
+      <div id="insPlan"></div>
     </section>
 
     <!-- PROFILE -->
@@ -735,6 +736,7 @@ function renderInsights(){
   $("weekChart").innerHTML=svgBars(wd,["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],{bw:26,gap:14,colors:["var(--accent)"],hi:wd.indexOf(Math.max(...wd)),label:"Spending by weekday",showLabel:()=>true});
   const notes={};entriesIn(S.month).forEach(e=>{if(e.type!=="expense"||!e.note)return;const k=e.note.trim();notes[k]=notes[k]||{v:0,n:0};notes[k].v+=e.amount;notes[k].n++});
   const top=Object.entries(notes).sort((a,b)=>b[1].v-a[1].v).slice(0,6);
+  setHtml($("insPlan"),planCard());
   $("topNotes").innerHTML=top.length?top.map(([k,o])=>hbar(esc(k),o.v,top[0][1].v,o.n>1?o.n+"×":"")).join(""):`<span class="muted">Add a description when you log, and your top items appear here.</span>`;
 }
 function renderProfile(){
@@ -1130,6 +1132,7 @@ function renderHome(){
   if(cats.length){const top=cats.slice(0,5);const rest=cats.slice(5).reduce((a,x)=>a+x[1],0);
     const items=top.map(([id,v],i)=>{const c=catById(id)||{name:"Other",emoji:"📦"};return{v,label:c.name,color:PALETTE[i]}});if(rest>0)items.push({v:rest,label:"Everything else",color:PALETTE[7]});
     h+=`<div class="panel"><div class="sec"><h3>Where it went</h3><span class="muted" style="font-size:.8rem">${esc(monthLabel(S.month))}</span></div><div class="donutwrap">${donut(items)}<div class="dleg">${items.map(x=>`<div><i style="background:${x.color}"></i><span>${esc(x.label)}</span><b class="num">${Math.round(x.v/t.exp*100)}%</b></div>`).join("")}</div></div></div>`}
+  h+=planCard();
   // goals
   if(S.settings.goals.length)h+=`<div class="group"><div class="sec"><h3>Goals</h3><button class="pill" id="hmGoals" type="button">Manage</button></div>${S.settings.goals.slice(0,3).map(goalCard).join("")}</div>`;
   // recent
@@ -1190,10 +1193,11 @@ function planCard(){
   const rows=P.rows.map(r=>{const amt=Math.round(inc*(+r.pct||0)/100);const ids=r.cats||[];const sp=ids.reduce((n,id)=>n+(t.byCat[id]||0),0);
     return `<div class="planrow"><span>${esc(r.label)}</span><span class="num">${esc(r.pct)}%</span><span class="num">${esc(fmt(amt,{whole:1}))}</span>${ids.length?`<small class="${sp>amt&&!ids.some(id=>(catById(id)||{}).saving)?"exp":"muted"}">${esc(monthLabel(S.month))}: ${esc(fmt(sp,{whole:1}))} so far</small>`:""}</div>`}).join("");
   const banks=(P.banks||[]).map(b=>`<div class="planrow"><span>${esc(b.role)}</span><span class="bk"><b>${esc(b.bank)}</b>${b.note?`<br><small class="muted">${esc(b.note)}</small>`:""}</span></div>`).join("");
-  return `<div class="group"><div class="sec"><h3>Monthly plan</h3><button class="pill" id="mPlan" type="button">Edit</button></div>
+  return `<div class="group"><div class="sec"><h3>Monthly plan</h3><button class="pill" data-plan="edit" type="button">Edit</button></div>
     <div class="list"><p class="muted" style="margin:0;padding:10px 14px 2px;font-size:.82rem">Reference for ${esc(fmt(inc,{whole:1}))} a month. The targets in Budget follow it.</p>${rows}</div>
     ${banks?`<div class="sec" style="margin-top:14px"><h3>Which bank for what</h3></div><div class="list">${banks}</div>`:""}</div>`;
 }
+document.addEventListener("click",e=>{if(e.target.closest("[data-plan=edit]"))openPlanEdit()});
 function openPlanEdit(){
   const P=S.settings.planRef;if(!P)return;
   openModal(`<div class="shead"><h2>Monthly plan</h2></div>
@@ -1263,7 +1267,6 @@ function renderMoreTop(){
     const er=e.target.closest("[data-rec]");if(er){openRecurring(er.dataset.rec);return}
     const ep=e.target.closest("[data-prem]");if(ep){openPremium(ep.dataset.prem);return}
     if(e.target.closest("#mPrem")){openPremium(null);return}
-    if(e.target.closest("#mPlan")){openPlanEdit();return}
     if(e.target.closest("#mAcc"))openAccount(null);else if(e.target.closest("#mGoal"))openGoal(null);else if(e.target.closest("#mRec"))openRecurring(null);
   };
 }
