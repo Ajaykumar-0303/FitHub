@@ -572,6 +572,8 @@ async function deleteEntry(id){
 function mergeSettings(d){
   const s=Object.assign(clone(DEFAULTS),d||{});
   if(!Array.isArray(s.cats)||!s.cats.length)s.cats=clone(DEFAULTS.cats);
+  // Savings and investing categories are kept out of "Spent". A category you have never flagged is marked from its name; one you set yourself (on or off) is left alone.
+  s.cats.forEach(c=>{if(c.type==="expense"&&c.saving===undefined&&/saving|invest|\bsip\b|mutual|\bfund|stock|shares?\b|\bgold\b|\bfd\b|fixed deposit|\brd\b|deposit|\bppf\b|\bnps\b|retire|emergency|chit/i.test(c.name||""))c.saving=true});
   if(!Array.isArray(s.groups)||!s.groups.length)s.groups=clone(DEFAULTS.groups);
   if(!Array.isArray(s.tags))s.tags=clone(DEFAULTS.tags);
   if(!Array.isArray(s.accounts)||!s.accounts.length)s.accounts=clone(DEFAULTS.accounts);
