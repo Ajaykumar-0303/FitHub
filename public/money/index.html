@@ -419,6 +419,8 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
 <script>
 (function(){
 const $=id=>document.getElementById(id);
+// Redraw a list only when its HTML changed, so a tap is never lost to a redraw between press and release.
+function setHtml(el,h){if(el.__h!==h){el.__h=h;el.innerHTML=h}}
 const pad=n=>String(n).padStart(2,"0");
 const todayStr=()=>{const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}`}; // read fresh each time, so the app stays right past midnight
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -751,8 +753,8 @@ function renderProfile(){
   });
   h+=`<div class="lihead">Income</div>`;
   S.settings.cats.filter(c=>c.type==="income").forEach(c=>{h+=`<button type="button" class="li" data-editcat="${esc(c.id)}"><span class="emo">${esc(c.emoji)}</span><span>${esc(c.name)}</span><span class="r">Edit</span></button>`});
-  $("catList").innerHTML=h;
-  $("tagList").innerHTML=S.settings.tags.length?S.settings.tags.map(g=>`<button type="button" class="li" data-edittag="${esc(g)}"><span class="emo">#</span><span>${esc(g)}</span><span class="r">Edit</span></button>`).join(""):`<div class="li" style="cursor:default"><span></span><span class="muted">No tags yet.</span><span></span></div>`;
+  setHtml($("catList"),h);
+  setHtml($("tagList"),S.settings.tags.length?S.settings.tags.map(g=>`<button type="button" class="li" data-edittag="${esc(g)}"><span class="emo">#</span><span>${esc(g)}</span><span class="r">Edit</span></button>`).join(""):`<div class="li" style="cursor:default"><span></span><span class="muted">No tags yet.</span><span></span></div>`);
   $("expNote").textContent="Downloads a CSV file you can open in Numbers, Excel or Google Sheets.";
 }
 
@@ -1187,7 +1189,7 @@ function renderMoreTop(){
     return `<div class="lihead" style="display:flex;justify-content:space-between"><span>${label}</span><span class="num">${esc(fmt(sum,{whole:1}))}</span></div>`+r.map(x=>`<button type="button" class="accrow" data-editacc="${esc(x.id)}"><span class="emo">${esc(x.emoji)}</span><span>${esc(x.name)}</span><span class="num ${bal[x.id]<0?"exp":""}">${esc(fmt(bal[x.id]))}</span></button>`).join("")}).join("")}</div></div>`;
   const g=`<div class="group"><div class="sec"><h3>Goals</h3><button class="pill" id="mGoal" type="button">+ Goal</button></div>${S.settings.goals.length?S.settings.goals.map(goalCard).join(""):`<div class="empty" style="padding:14px">Save for something: a trip, a phone, an emergency fund.</div>`}</div>`;
   const r=`<div class="group"><div class="sec"><h3>Recurring</h3><button class="pill" id="mRec" type="button">+ Recurring</button></div>${S.settings.recurring.length?`<div class="list">${S.settings.recurring.map(x=>{const c=catById(x.catId);return `<button type="button" class="recrow" data-rec="${esc(x.id)}"><span class="emo">${x.type==="income"?"💼":esc(c?c.emoji:"🔁")}</span><span>${esc(x.name)}<div class="csub">${x.day==="last"?"Last day":"Day "+esc(x.day)} of every month${x.active===false?" · paused":""}</div></span><span class="num ${x.type==="income"?"inc":"exp"}">${x.type==="income"?"+":"−"}${esc(fmt(x.amount,{whole:1}))}</span></button>`}).join("")}</div>`:`<div class="empty" style="padding:14px">Rent, subscriptions or salary: added for you on their day each month.</div>`}</div>`;
-  const box=$("moreTop");box.innerHTML=g+r;
+  const box=$("moreTop");setHtml(box,g+r);
   box.onclick=e=>{
     const ea=e.target.closest("[data-editacc]");if(ea){openAccount(ea.dataset.editacc);return}
     const eg=e.target.closest("[data-goal]");if(eg){openGoal(eg.dataset.goal);return}
