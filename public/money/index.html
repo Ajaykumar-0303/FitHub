@@ -255,6 +255,7 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
 .alert.bad{background:var(--exp-soft);color:#8f1f1b}
 .alert.ok{background:var(--inc-soft);color:#0b6b46}
 .alert b{display:block}
+.alert .pill{margin-left:auto;align-self:center;flex:0 0 auto}
 .sec{display:flex;align-items:center;gap:8px}
 .sec h3{flex:1;font-size:1rem}
 .donutwrap{display:flex;gap:16px;align-items:center}
@@ -444,7 +445,7 @@ const DEFAULTS={
   ],
   tags:["Work","Trip","Weekend","Splitwise","Cash","UPI"],
   accounts:[{id:"cash",name:"Cash",emoji:"💵",opening:0},{id:"bank",name:"Bank account",emoji:"🏦",opening:0},{id:"upi",name:"UPI / Wallet",emoji:"📱",opening:0}],
-  goals:[], recurring:[], lastAcc:""
+  goals:[], recurring:[], premiums:[], lastAcc:""
 };
 const clone=o=>JSON.parse(JSON.stringify(o));
 
@@ -569,6 +570,7 @@ function mergeSettings(d){
   if(!Array.isArray(s.accounts)||!s.accounts.length)s.accounts=clone(DEFAULTS.accounts);
   if(!Array.isArray(s.goals))s.goals=[];
   if(!Array.isArray(s.recurring))s.recurring=[];
+  if(!Array.isArray(s.premiums))s.premiums=[];
   if(!s.payees||typeof s.payees!=="object"||Array.isArray(s.payees))s.payees={};
   if(!CURRENCIES.includes(s.currency))CURRENCIES.push(s.currency);
   return s;
@@ -1114,6 +1116,8 @@ function renderHome(){
     else if(p>=.85)al.push(`<div class="alert"><span>🔔</span><span><b>${esc(c.emoji)} ${esc(c.name)} is almost used</b>${esc(fmt(c.target-sp,{whole:1}))} left of ${esc(fmt(c.target,{whole:1}))}</span></div>`)});
   if(f.plan>0&&f.free<0)al.unshift(`<div class="alert bad"><span>⚠️</span><span><b>Spending is above your ${f.source}</b>${esc(fmt(-f.free,{whole:1}))} over for ${esc(monthLabel(S.month))}</span></div>`);
   const soon=upcoming(7);if(soon.length)al.push(`<div class="alert ok"><span>🔁</span><span><b>Coming up</b>${soon.map(x=>esc(x.name)+" · "+esc(fmt(x.amount,{whole:1}))+" on "+esc(shortDay(x.date))).join("<br>")}</span></div>`);
+  const pdue=premiumsDue(30);
+  pdue.forEach(p=>al.push(`<div class="alert ${daysUntil(p.due)<0?"bad":""}"><span>🛡️</span><span><b>${esc(p.name)} · ${esc(fmt(p.amount,{whole:1}))}</b>${esc(dueText(p))}</span><button class="pill" type="button" data-paid="${esc(p.id)}">Paid</button></div>`));
   h+=al.join("");
   // donut
   const cats=Object.entries(t.byCat).filter(([id])=>!(catById(id)||{}).saving).sort((a,b)=>b[1]-a[1]);
@@ -1130,6 +1134,7 @@ function renderHome(){
     const ea=e.target.closest("[data-editacc]");if(ea){openAccount(ea.dataset.editacc);return}
     const ed=e.target.closest("[data-edit]");if(ed){openEdit(ed.dataset.edit);return}
     const g=e.target.closest("[data-goal]");if(g){openGoal(g.dataset.goal);return}
+    const pd=e.target.closest("[data-paid]");if(pd){openPremiumPaid(pd.dataset.paid);return}
     if(e.target.closest("#hmScan")){openPayForm();return}
     else if(e.target.closest("#hmAll")){S.filterCat=null;S.filterTag=null;location.hash="details"}
     else if(e.target.closest("#hmGoals"))location.hash="profile";
@@ -1172,6 +1177,57 @@ function runRecurring(){
 }
 function shiftDayStr(ds,n){const[y,m,d]=ds.split("-").map(Number);const t=new Date(y,m-1,d+n);return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`}
 
+/* ---------- insurance premiums (LIC etc.): reminders, mark paid, next due date moves on ---------- */
+const PREM_FREQ=[["1","Every month"],["3","Every 3 months"],["6","Every 6 months"],["12","Every year"]];
+function addMonthsStr(ds,n,day){const[y,m]=ds.split("-").map(Number);const t=new Date(y,m-1+n,1);const last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(Math.min(day||+ds.slice(8,10),last))}`}
+function daysUntil(ds){return Math.round((new Date(ds+"T00:00:00")-new Date(todayStr()+"T00:00:00"))/864e5)}
+function premiumsDue(win){return S.settings.premiums.filter(p=>p.active!==false&&p.due&&daysUntil(p.due)<=win).sort((a,b)=>a.due.localeCompare(b.due))}
+function premiumYear(){return S.settings.premiums.filter(p=>p.active!==false).reduce((n,p)=>n+p.amount*12/(+p.every||12),0)}
+function dueText(p){const d=daysUntil(p.due);return d<0?`${-d} ${-d===1?"day":"days"} overdue · ${shortDay(p.due)}`:d===0?"Due today":d===1?"Due tomorrow":`Due in ${d} days · ${shortDay(p.due)}`}
+function premiumCatDefault(){const c=S.settings.cats.find(c=>c.type==="expense"&&/insur|\blic\b|premium/i.test(c.name))||S.settings.cats.find(c=>c.type==="expense"&&/invest|saving/i.test(c.name))||catById("other")||S.settings.cats.find(c=>c.type==="expense");return c?c.id:""}
+function openPremium(id){
+  const p=id?S.settings.premiums.find(x=>x.id===id):{id:"p"+uid(),name:"",policy:"",amount:0,every:"12",due:todayStr(),catId:premiumCatDefault(),acc:accDefault(),active:true};const isNew=!id;
+  openModal(`<div class="shead"><h2>${isNew?"New premium":"Edit premium"}</h2></div>
+    <div class="field"><label for="pmName">Name</label><input id="pmName" type="text" maxlength="60" value="${esc(p.name)}" placeholder="e.g. LIC · R Selvi"></div>
+    <div class="field"><label for="pmPol">Policy number (optional)</label><input id="pmPol" type="text" inputmode="numeric" maxlength="30" value="${esc(p.policy||"")}"></div>
+    <div class="row2"><div class="field"><label for="pmAmt">Premium</label><input id="pmAmt" type="number" inputmode="decimal" min="0" step="0.01" value="${p.amount||""}"></div>
+    <div class="field"><label for="pmEvery">How often</label><select id="pmEvery">${PREM_FREQ.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></div></div>
+    <div class="field"><label for="pmDue">Next due date</label><input id="pmDue" type="date" value="${esc(p.due)}"></div>
+    <div class="field"><label for="pmCat">Category</label><select id="pmCat">${S.settings.cats.filter(c=>c.type==="expense").map(c=>`<option value="${esc(c.id)}">${esc(c.emoji)} ${esc(c.name)}</option>`).join("")}</select></div>
+    <p class="hint2">It shows on Home 30 days before the due date. Tap Paid when you pay: the entry is added then and the next due date moves on.</p>
+    <p class="err" id="pmErr" hidden></p>
+    <div class="btnrow">${isNew?"":`<button class="btn danger" type="button" id="pmDel">Delete</button>`}<span style="flex:1"></span><button class="btn" type="button" id="pmCancel">Cancel</button><button class="btn primary" type="button" id="pmSave">Save</button></div>`,()=>{
+    $("pmEvery").value=String(p.every||"12");if(catById(p.catId))$("pmCat").value=p.catId;
+    $("pmCancel").onclick=closeModal;
+    $("pmSave").onclick=()=>{const name=$("pmName").value.trim(),amount=Math.round(parseFloat($("pmAmt").value)*100)/100,due=$("pmDue").value,er=$("pmErr");
+      if(!name||!(amount>0)||!/^\d{4}-\d{2}-\d{2}$/.test(due)){er.hidden=false;er.textContent="Give it a name, a premium above zero and a due date.";return}
+      const upd={...p,name,policy:$("pmPol").value.trim(),amount,every:$("pmEvery").value,due,dueDay:+due.slice(8,10),catId:$("pmCat").value,acc:accById(p.acc)?p.acc:accDefault(),active:true};
+      if(isNew)S.settings.premiums.push(upd);else S.settings.premiums[S.settings.premiums.findIndex(x=>x.id===p.id)]=upd;
+      saveSettings();closeModal();render();toast("Premium saved")};
+    if($("pmDel"))$("pmDel").onclick=e=>{const b=e.currentTarget;if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="Tap again: past entries stay";return}S.settings.premiums=S.settings.premiums.filter(x=>x.id!==p.id);saveSettings();closeModal();render()};
+  });
+}
+function openPremiumPaid(id){
+  const p=S.settings.premiums.find(x=>x.id===id);if(!p)return;
+  const next=addMonthsStr(p.due,+p.every||12,p.dueDay);
+  openModal(`<div class="shead"><h2>Premium paid</h2><button class="textbtn" type="button" id="ppClose">Cancel</button></div>
+    <p style="margin:0"><b>${esc(p.name)}</b>${p.policy?`<br><span class="muted">Policy ${esc(p.policy)}</span>`:""}<br><span class="muted">${esc(dueText(p))}</span></p>
+    <div class="row2"><div class="field"><label for="ppAmt">Amount paid</label><input id="ppAmt" type="number" inputmode="decimal" min="0" step="0.01" value="${p.amount}"></div>
+    <div class="field"><label for="ppDate">Paid on</label><input id="ppDate" type="date" value="${esc(todayStr())}"></div></div>
+    <p class="hint2">Next due date after this: <b>${esc(shortDay(next))}</b>.</p>
+    <p class="err" id="ppErr" hidden></p>
+    <div class="btnrow"><button class="btn" type="button" id="ppSkip">Skip, don't log</button><span style="flex:1"></span><button class="btn primary" type="button" id="ppGo">Save as paid</button></div>`,()=>{
+    $("ppClose").onclick=closeModal;
+    const advance=()=>{p.due=next;saveSettings()};
+    $("ppSkip").onclick=()=>{advance();closeModal();render();toast("Moved to "+shortDay(next))};
+    $("ppGo").onclick=async()=>{const amount=Math.round(parseFloat($("ppAmt").value)*100)/100,date=$("ppDate").value,er=$("ppErr");
+      if(!(amount>0)||!/^\d{4}-\d{2}-\d{2}$/.test(date)){er.hidden=false;er.textContent="Enter the amount and the date you paid.";return}
+      const c=catById(p.catId);closeModal();
+      await addEntry({type:"expense",amount,date,catId:p.catId||"",category:c?c.name:"",note:p.name,tags:[],ts:Date.now(),acc:accById(p.acc)?p.acc:accDefault(),accTo:""});
+      advance();render();toast("Premium saved. Next due "+shortDay(next))};
+  });
+}
+
 /* ---------- more: wallets, goals, recurring ---------- */
 function renderMoreTop(){
   const bal=balances();
@@ -1181,11 +1237,14 @@ function renderMoreTop(){
     return `<div class="lihead" style="display:flex;justify-content:space-between"><span>${label}</span><span class="num">${esc(fmt(sum,{whole:1}))}</span></div>`+r.map(x=>`<button type="button" class="accrow" data-editacc="${esc(x.id)}"><span class="emo">${esc(x.emoji)}</span><span>${esc(x.name)}</span><span class="num ${bal[x.id]<0?"exp":""}">${esc(fmt(bal[x.id]))}</span></button>`).join("")}).join("")}</div></div>`;
   const g=`<div class="group"><div class="sec"><h3>Goals</h3><button class="pill" id="mGoal" type="button">+ Goal</button></div>${S.settings.goals.length?S.settings.goals.map(goalCard).join(""):`<div class="empty" style="padding:14px">Save for something: a trip, a phone, an emergency fund.</div>`}</div>`;
   const r=`<div class="group"><div class="sec"><h3>Recurring</h3><button class="pill" id="mRec" type="button">+ Recurring</button></div>${S.settings.recurring.length?`<div class="list">${S.settings.recurring.map(x=>{const c=catById(x.catId);return `<button type="button" class="recrow" data-rec="${esc(x.id)}"><span class="emo">${x.type==="income"?"💼":esc(c?c.emoji:"🔁")}</span><span>${esc(x.name)}<div class="csub">${x.day==="last"?"Last day":"Day "+esc(x.day)} of every month${x.active===false?" · paused":""}</div></span><span class="num ${x.type==="income"?"inc":"exp"}">${x.type==="income"?"+":"−"}${esc(fmt(x.amount,{whole:1}))}</span></button>`}).join("")}</div>`:`<div class="empty" style="padding:14px">Rent, subscriptions or salary: added for you on their day each month.</div>`}</div>`;
-  const box=$("moreTop");setHtml(box,g+r);
+  const pm=`<div class="group"><div class="sec"><h3>Premiums</h3><button class="pill" id="mPrem" type="button">+ Premium</button></div>${S.settings.premiums.length?`<div class="list">${S.settings.premiums.map(x=>{const c=catById(x.catId);return `<button type="button" class="recrow" data-prem="${esc(x.id)}"><span class="emo">🛡️</span><span>${esc(x.name)}<div class="muted" style="font-size:.78rem">${esc(PREM_FREQ.find(f=>f[0]===String(x.every))?.[1]||"")} · next ${esc(shortDay(x.due))}${c?" · "+esc(c.name):""}</div></span><span class="num">${esc(fmt(x.amount,{whole:1}))}</span></button>`}).join("")}</div><p class="muted" style="margin:8px 4px 0;font-size:.82rem">About ${esc(fmt(premiumYear(),{whole:1}))} a year in premiums.</p>`:`<div class="empty" style="padding:14px">LIC or other insurance: add the premium and due date, and Home reminds you before it is due.</div>`}</div>`;
+  const box=$("moreTop");setHtml(box,pm+g+r);
   box.onclick=e=>{
     const ea=e.target.closest("[data-editacc]");if(ea){openAccount(ea.dataset.editacc);return}
     const eg=e.target.closest("[data-goal]");if(eg){openGoal(eg.dataset.goal);return}
     const er=e.target.closest("[data-rec]");if(er){openRecurring(er.dataset.rec);return}
+    const ep=e.target.closest("[data-prem]");if(ep){openPremium(ep.dataset.prem);return}
+    if(e.target.closest("#mPrem")){openPremium(null);return}
     if(e.target.closest("#mAcc"))openAccount(null);else if(e.target.closest("#mGoal"))openGoal(null);else if(e.target.closest("#mRec"))openRecurring(null);
   };
 }
