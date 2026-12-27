@@ -560,11 +560,12 @@ async function saveEntry(id,body){
 async function deleteEntry(id){
   S.entries=S.entries.filter(x=>x.id!==id);saveLocal();enqueue({k:"del",id});render();
 }
+let autoFlagged=false;
 function mergeSettings(d){
   const s=Object.assign(clone(DEFAULTS),d||{});
   if(!Array.isArray(s.cats)||!s.cats.length)s.cats=clone(DEFAULTS.cats);
   // Savings and investing categories are kept out of "Spent". A category you have never flagged is marked from its name; one you set yourself (on or off) is left alone.
-  s.cats.forEach(c=>{if(c.type==="expense"&&c.saving===undefined&&/saving|invest|\bsip\b|mutual|\bfund|stock|shares?\b|\bgold\b|\bfd\b|fixed deposit|\brd\b|deposit|\bppf\b|\bnps\b|retire|emergency|chit/i.test(c.name||""))c.saving=true});
+  s.cats.forEach(c=>{if(c.type==="expense"&&c.saving===undefined&&/saving|invest|\bsip\b|mutual|\bfund|stock|shares?\b|\bgold\b|\bfd\b|fixed deposit|\brd\b|deposit|\bppf\b|\bnps\b|retire|emergency|chit/i.test(c.name||"")){c.saving=true;autoFlagged=true}});
   if(!Array.isArray(s.groups)||!s.groups.length)s.groups=clone(DEFAULTS.groups);
   if(!Array.isArray(s.tags))s.tags=clone(DEFAULTS.tags);
   if(!Array.isArray(s.accounts)||!s.accounts.length)s.accounts=clone(DEFAULTS.accounts);
@@ -604,7 +605,7 @@ async function signOut(){
 async function loadRemote(){
   await flush();
   if(!queue.length){
-    try{const d=await call("GET","data");S.entries=Array.isArray(d.entries)?d.entries:[];S.settings=mergeSettings(d.settings);saveLocal()}
+    try{const d=await call("GET","data");S.entries=Array.isArray(d.entries)?d.entries:[];autoFlagged=false;S.settings=mergeSettings(d.settings);saveLocal();if(autoFlagged&&S.user){autoFlagged=false;saveSettings()}}
     catch(e){if(e.auth)return;loadCache()}
   }else loadCache();
   readyResolve();runRecurring();render();updateStatus();askPending();
