@@ -249,6 +249,8 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
 .balactions button{flex:1;border:0;border-radius:12px;height:38px;background:rgba(255,255,255,.18);color:#fff;font-weight:700;font-size:.85rem}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .mini{background:var(--surface);border-radius:18px;padding:12px;box-shadow:var(--shadow);min-width:0}
+.bankgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mini .sub{font-size:.74rem;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
 .mini .k{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
 .mini .v{font-size:1rem;font-weight:700;overflow-wrap:anywhere;margin-top:2px}
 .alert{display:flex;gap:10px;align-items:flex-start;border-radius:16px;padding:12px 14px;background:#fff7e6;color:#7a5200;font-size:.88rem;box-shadow:var(--shadow)}
@@ -353,7 +355,6 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
       <div class="panel"><h3>By tag</h3><div class="hbars" id="tagBars"></div></div>
       <div class="panel"><h3>By weekday</h3><div id="weekChart"></div></div>
       <div class="panel"><h3>Top things you paid for</h3><div class="hbars" id="topNotes"></div></div>
-      <div id="insPlan"></div>
     </section>
 
     <!-- PROFILE -->
@@ -736,7 +737,6 @@ function renderInsights(){
   $("weekChart").innerHTML=svgBars(wd,["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],{bw:26,gap:14,colors:["var(--accent)"],hi:wd.indexOf(Math.max(...wd)),label:"Spending by weekday",showLabel:()=>true});
   const notes={};entriesIn(S.month).forEach(e=>{if(e.type!=="expense"||!e.note)return;const k=e.note.trim();notes[k]=notes[k]||{v:0,n:0};notes[k].v+=e.amount;notes[k].n++});
   const top=Object.entries(notes).sort((a,b)=>b[1].v-a[1].v).slice(0,6);
-  setHtml($("insPlan"),planCard());
   $("topNotes").innerHTML=top.length?top.map(([k,o])=>hbar(esc(k),o.v,top[0][1].v,o.n>1?o.n+"×":"")).join(""):`<span class="muted">Add a description when you log, and your top items appear here.</span>`;
 }
 function renderProfile(){
@@ -1115,6 +1115,7 @@ function renderHome(){
   const f=freeInfo(S.month);const t=f.t;
   let h=`<button type="button" class="scanbanner" id="hmScan"><span class="qrico">${PAY_SVG}</span><span><b>Pay</b><small>Amount, what for, then open your payment app</small></span><span class="chev">›</span></button>`;
   h+=`<div class="trio"><div class="mini"><div class="k">Income</div><div class="v num inc">${esc(fmt(t.inc,{whole:1}))}</div></div><div class="mini"><div class="k">Spent</div><div class="v num exp">${esc(fmt(t.exp,{whole:1}))}</div></div><div class="mini"><div class="k">Net</div><div class="v num ${t.inc-t.exp<0?"exp":"inc"}">${t.inc-t.exp<0?"−":""}${esc(fmt(Math.abs(t.inc-t.exp),{whole:1}))}</div></div></div>`;
+  h+=bankCards();
   // alerts
   const al=[];
   S.settings.cats.filter(c=>c.type==="expense"&&c.target>0&&!c.saving).forEach(c=>{const sp=t.byCat[c.id]||0;const p=sp/c.target;
@@ -1132,7 +1133,6 @@ function renderHome(){
   if(cats.length){const top=cats.slice(0,5);const rest=cats.slice(5).reduce((a,x)=>a+x[1],0);
     const items=top.map(([id,v],i)=>{const c=catById(id)||{name:"Other",emoji:"📦"};return{v,label:c.name,color:PALETTE[i]}});if(rest>0)items.push({v:rest,label:"Everything else",color:PALETTE[7]});
     h+=`<div class="panel"><div class="sec"><h3>Where it went</h3><span class="muted" style="font-size:.8rem">${esc(monthLabel(S.month))}</span></div><div class="donutwrap">${donut(items)}<div class="dleg">${items.map(x=>`<div><i style="background:${x.color}"></i><span>${esc(x.label)}</span><b class="num">${Math.round(x.v/t.exp*100)}%</b></div>`).join("")}</div></div></div>`}
-  h+=planCard();
   // goals
   if(S.settings.goals.length)h+=`<div class="group"><div class="sec"><h3>Goals</h3><button class="pill" id="hmGoals" type="button">Manage</button></div>${S.settings.goals.slice(0,3).map(goalCard).join("")}</div>`;
   // recent
@@ -1192,12 +1192,18 @@ function planCard(){
   const inc=+P.income||0,t=totals(S.month);
   const rows=P.rows.map(r=>{const amt=Math.round(inc*(+r.pct||0)/100);const ids=r.cats||[];const sp=ids.reduce((n,id)=>n+(t.byCat[id]||0),0);
     return `<div class="planrow"><span>${esc(r.label)}</span><span class="num">${esc(r.pct)}%</span><span class="num">${esc(fmt(amt,{whole:1}))}</span>${ids.length?`<small class="${sp>amt&&!ids.some(id=>(catById(id)||{}).saving)?"exp":"muted"}">${esc(monthLabel(S.month))}: ${esc(fmt(sp,{whole:1}))} so far</small>`:""}</div>`}).join("");
-  const banks=(P.banks||[]).map(b=>`<div class="planrow"><span>${esc(b.role)}</span><span class="bk"><b>${esc(b.bank)}</b>${b.note?`<br><small class="muted">${esc(b.note)}</small>`:""}</span></div>`).join("");
+  const banks=(P.banks||[]).map(b=>`<div class="planrow"><span>${esc(b.role)}</span><span class="bk"><b>${esc(b.bank)}</b>${b.pct>0?`<br><span class="num">${esc(fmt(bankAmt(b),{whole:1}))} · ${esc(b.pct)}%</span>`:""}${b.note?`<br><small class="muted">${esc(b.note)}</small>`:""}</span></div>`).join("");
   return `<div class="group"><div class="sec"><h3>Monthly plan</h3><button class="pill" data-plan="edit" type="button">Edit</button></div>
     <div class="list"><p class="muted" style="margin:0;padding:10px 14px 2px;font-size:.82rem">Reference for ${esc(fmt(inc,{whole:1}))} a month. The targets in Budget follow it.</p>${rows}</div>
     ${banks?`<div class="sec" style="margin-top:14px"><h3>Which bank for what</h3></div><div class="list">${banks}</div>`:""}</div>`;
 }
 document.addEventListener("click",e=>{if(e.target.closest("[data-plan=edit]"))openPlanEdit()});
+function bankAmt(b){const inc=+((S.settings.planRef||{}).income)||0;return b.pct>0?Math.round(inc*b.pct/100):0}
+function bankCards(){
+  const P=S.settings.planRef;if(!P||!Array.isArray(P.banks))return "";
+  const cards=P.banks.filter(b=>b.card);if(!cards.length)return "";
+  return `<div class="bankgrid">${cards.map(b=>`<div class="mini"><div class="k">${esc(b.bank)}</div><div class="v num">${esc(fmt(bankAmt(b),{whole:1}))}</div><div class="sub">${esc(b.role)}<br>monthly limit</div></div>`).join("")}</div>`;
+}
 function openPlanEdit(){
   const P=S.settings.planRef;if(!P)return;
   openModal(`<div class="shead"><h2>Monthly plan</h2></div>
