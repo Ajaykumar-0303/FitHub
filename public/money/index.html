@@ -255,6 +255,9 @@ h2{font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing
 .alert.bad{background:var(--exp-soft);color:#8f1f1b}
 .alert.ok{background:var(--inc-soft);color:#0b6b46}
 .alert b{display:block}
+.planrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 14px;padding:9px 14px;border-top:1px solid var(--line);align-items:baseline}
+.planrow:first-child{border-top:0}.planrow small{grid-column:1/-1;font-size:.76rem}
+.planrow .bk{grid-column:2/4;text-align:right}
 .alert .pill{margin-left:auto;align-self:center;flex:0 0 auto}
 .sec{display:flex;align-items:center;gap:8px}
 .sec h3{flex:1;font-size:1rem}
@@ -643,8 +646,8 @@ function renderHero(){
 }
 function catCard(c,spent){
   const t=+c.target||0;let sub,bar="";
-  if(t>0){const left=t-spent;const p=spent/t;sub=left>=0?`Target ${fmt(t,{whole:1})} · ${fmt(left,{whole:1})} left`:`Target ${fmt(t,{whole:1})} · ${fmt(-left,{whole:1})} over`;
-    bar=`<div class="cbar"><span class="${p>1?"over":p>.85?"near":""}" style="width:${Math.min(100,p*100).toFixed(1)}%"></span></div>`}
+  if(t>0){const left=t-spent;const p=spent/t;sub=left>=0?`Target ${fmt(t,{whole:1})} · ${fmt(left,{whole:1})} left`:`Target ${fmt(t,{whole:1})} · ${fmt(-left,{whole:1})} ${c.saving?"more saved":"over"}`;
+    bar=`<div class="cbar"><span class="${c.saving?"":p>1?"over":p>.85?"near":""}" style="width:${Math.min(100,p*100).toFixed(1)}%"></span></div>`}
   else sub="";
   return `<button type="button" class="cardbtn${spent?"":" zero"}" data-cat="${esc(c.id)}"><span><span class="cname">${esc(c.emoji)} ${esc(c.name)}</span>${sub?`<br><span class="csub">${esc(sub)}</span>`:""}</span><span class="camt num">${esc(fmt(spent))}<small>spent</small></span>${bar}</button>`;
 }
@@ -1112,7 +1115,7 @@ function renderHome(){
   h+=`<div class="trio"><div class="mini"><div class="k">Income</div><div class="v num inc">${esc(fmt(t.inc,{whole:1}))}</div></div><div class="mini"><div class="k">Spent</div><div class="v num exp">${esc(fmt(t.exp,{whole:1}))}</div></div><div class="mini"><div class="k">Net</div><div class="v num ${t.inc-t.exp<0?"exp":"inc"}">${t.inc-t.exp<0?"−":""}${esc(fmt(Math.abs(t.inc-t.exp),{whole:1}))}</div></div></div>`;
   // alerts
   const al=[];
-  S.settings.cats.filter(c=>c.type==="expense"&&c.target>0).forEach(c=>{const sp=t.byCat[c.id]||0;const p=sp/c.target;
+  S.settings.cats.filter(c=>c.type==="expense"&&c.target>0&&!c.saving).forEach(c=>{const sp=t.byCat[c.id]||0;const p=sp/c.target;
     if(p>1)al.push(`<div class="alert bad"><span>⚠️</span><span><b>${esc(c.emoji)} ${esc(c.name)} is over target</b>${esc(fmt(sp-c.target,{whole:1}))} over ${esc(fmt(c.target,{whole:1}))}</span></div>`);
     else if(p>=.85)al.push(`<div class="alert"><span>🔔</span><span><b>${esc(c.emoji)} ${esc(c.name)} is almost used</b>${esc(fmt(c.target-sp,{whole:1}))} left of ${esc(fmt(c.target,{whole:1}))}</span></div>`)});
   if(f.plan>0&&f.free<0)al.unshift(`<div class="alert bad"><span>⚠️</span><span><b>Spending is above your ${f.source}</b>${esc(fmt(-f.free,{whole:1}))} over for ${esc(monthLabel(S.month))}</span></div>`);
@@ -1180,6 +1183,29 @@ function runRecurring(){
 }
 function shiftDayStr(ds,n){const[y,m,d]=ds.split("-").map(Number);const t=new Date(y,m-1,d+n);return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`}
 
+/* ---------- monthly plan: reference split (% and amount) and which bank is used for what ---------- */
+function planCard(){
+  const P=S.settings.planRef;if(!P||!Array.isArray(P.rows)||!P.rows.length)return "";
+  const inc=+P.income||0,t=totals(S.month);
+  const rows=P.rows.map(r=>{const amt=Math.round(inc*(+r.pct||0)/100);const ids=r.cats||[];const sp=ids.reduce((n,id)=>n+(t.byCat[id]||0),0);
+    return `<div class="planrow"><span>${esc(r.label)}</span><span class="num">${esc(r.pct)}%</span><span class="num">${esc(fmt(amt,{whole:1}))}</span>${ids.length?`<small class="${sp>amt&&!ids.some(id=>(catById(id)||{}).saving)?"exp":"muted"}">${esc(monthLabel(S.month))}: ${esc(fmt(sp,{whole:1}))} so far</small>`:""}</div>`}).join("");
+  const banks=(P.banks||[]).map(b=>`<div class="planrow"><span>${esc(b.role)}</span><span class="bk"><b>${esc(b.bank)}</b>${b.note?`<br><small class="muted">${esc(b.note)}</small>`:""}</span></div>`).join("");
+  return `<div class="group"><div class="sec"><h3>Monthly plan</h3><button class="pill" id="mPlan" type="button">Edit</button></div>
+    <div class="list"><p class="muted" style="margin:0;padding:10px 14px 2px;font-size:.82rem">Reference for ${esc(fmt(inc,{whole:1}))} a month. The targets in Budget follow it.</p>${rows}</div>
+    ${banks?`<div class="sec" style="margin-top:14px"><h3>Which bank for what</h3></div><div class="list">${banks}</div>`:""}</div>`;
+}
+function openPlanEdit(){
+  const P=S.settings.planRef;if(!P)return;
+  openModal(`<div class="shead"><h2>Monthly plan</h2></div>
+    <div class="field"><label for="plInc">Monthly amount the plan is based on</label><input id="plInc" type="number" inputmode="decimal" min="0" step="1" value="${esc(P.income||"")}"></div>
+    ${(P.banks||[]).map((b,i)=>`<div class="flabel">${esc(b.role)}</div><div class="row2"><div class="field"><input id="plB${i}" type="text" maxlength="30" value="${esc(b.bank)}" aria-label="Bank"></div><div class="field"><input id="plN${i}" type="text" maxlength="80" value="${esc(b.note||"")}" placeholder="Note" aria-label="Note"></div></div>`).join("")}
+    <p class="hint2">The percentages are a reference. Change the amount above to see them for another income.</p>
+    <div class="btnrow"><span style="flex:1"></span><button class="btn" type="button" id="plCancel">Cancel</button><button class="btn primary" type="button" id="plSave">Save</button></div>`,()=>{
+    $("plCancel").onclick=closeModal;
+    $("plSave").onclick=()=>{P.income=Math.max(0,+$("plInc").value||0);(P.banks||[]).forEach((b,i)=>{b.bank=$("plB"+i).value.trim()||b.bank;b.note=$("plN"+i).value.trim()});saveSettings();closeModal();render()};
+  });
+}
+
 /* ---------- insurance premiums (LIC etc.): reminders, mark paid, next due date moves on ---------- */
 const PREM_FREQ=[["1","Every month"],["3","Every 3 months"],["6","Every 6 months"],["12","Every year"]];
 function addMonthsStr(ds,n,day){const[y,m]=ds.split("-").map(Number);const t=new Date(y,m-1+n,1);const last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(Math.min(day||+ds.slice(8,10),last))}`}
@@ -1230,13 +1256,14 @@ function renderMoreTop(){
   const g=`<div class="group"><div class="sec"><h3>Goals</h3><button class="pill" id="mGoal" type="button">+ Goal</button></div>${S.settings.goals.length?S.settings.goals.map(goalCard).join(""):`<div class="empty" style="padding:14px">Save for something: a trip, a phone, an emergency fund.</div>`}</div>`;
   const r=`<div class="group"><div class="sec"><h3>Recurring</h3><button class="pill" id="mRec" type="button">+ Recurring</button></div>${S.settings.recurring.length?`<div class="list">${S.settings.recurring.map(x=>{const c=catById(x.catId);return `<button type="button" class="recrow" data-rec="${esc(x.id)}"><span class="emo">${x.type==="income"?"💼":esc(c?c.emoji:"🔁")}</span><span>${esc(x.name)}<div class="csub">${x.day==="last"?"Last day":"Day "+esc(x.day)} of every month${x.active===false?" · paused":""}</div></span><span class="num ${x.type==="income"?"inc":"exp"}">${x.type==="income"?"+":"−"}${esc(fmt(x.amount,{whole:1}))}</span></button>`}).join("")}</div>`:`<div class="empty" style="padding:14px">Rent, subscriptions or salary: added for you on their day each month.</div>`}</div>`;
   const pm=`<div class="group"><div class="sec"><h3>Premiums</h3><button class="pill" id="mPrem" type="button">+ Premium</button></div>${S.settings.premiums.length?`<div class="list">${S.settings.premiums.map(x=>{const c=catById(x.catId);return `<button type="button" class="recrow" data-prem="${esc(x.id)}"><span class="emo">🛡️</span><span>${esc(x.name)}<div class="muted" style="font-size:.78rem">${esc(PREM_FREQ.find(f=>f[0]===String(x.every))?.[1]||"")} ${x.due?"· next "+esc(shortDay(x.due)):""}${c?" · "+esc(c.name):""}</div></span><span class="num">${esc(fmt(x.amount,{whole:1}))}</span></button>`}).join("")}</div><p class="muted" style="margin:8px 4px 0;font-size:.82rem">About ${esc(fmt(premiumYear(),{whole:1}))} a year in premiums.</p>`:`<div class="empty" style="padding:14px">LIC or other insurance: add the premium and due date, and Home reminds you before it is due.</div>`}</div>`;
-  const box=$("moreTop");setHtml(box,pm+g+r);
+  const box=$("moreTop");setHtml(box,planCard()+pm+g+r);
   box.onclick=e=>{
     const ea=e.target.closest("[data-editacc]");if(ea){openAccount(ea.dataset.editacc);return}
     const eg=e.target.closest("[data-goal]");if(eg){openGoal(eg.dataset.goal);return}
     const er=e.target.closest("[data-rec]");if(er){openRecurring(er.dataset.rec);return}
     const ep=e.target.closest("[data-prem]");if(ep){openPremium(ep.dataset.prem);return}
     if(e.target.closest("#mPrem")){openPremium(null);return}
+    if(e.target.closest("#mPlan")){openPlanEdit();return}
     if(e.target.closest("#mAcc"))openAccount(null);else if(e.target.closest("#mGoal"))openGoal(null);else if(e.target.closest("#mRec"))openRecurring(null);
   };
 }
