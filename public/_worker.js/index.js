@@ -4,7 +4,7 @@
 // The name after PASSWORD_ is their login name; all their data is kept separate.
 
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { planForUser, dayForDate } from "./plan.js";
+import { planForUser, dayForDate, AISHU_DIET } from "./plan.js";
 import { coachReply, estimateMeal, workoutTips } from "./ai.js";
 
 const SCHEMA = [
@@ -258,6 +258,9 @@ async function api(request, env, path) {
     await run(env, "INSERT INTO profile (user, data, updated) VALUES (?, ?, ?) ON CONFLICT(user) DO UPDATE SET data = excluded.data, updated = excluded.updated", user, JSON.stringify(p), new Date().toISOString());
     return json({ user, profile: p, targets: effTargets(p), plan: planForUser(user, p).name });
   }
+
+  // Aishu's tap-to-log diet plan (other logins get nothing)
+  if (path === "/api/diet") return json({ diet: user === "aishu" ? AISHU_DIET : null });
 
   if (path === "/api/today") {
     const ctx = await weekContext(env, user, today);

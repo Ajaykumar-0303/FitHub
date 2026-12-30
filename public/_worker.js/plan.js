@@ -1,3 +1,6 @@
+import { makeAishuPlan, AISHU_DIET } from "./aishu.js";
+export { AISHU_DIET };
+
 // Training plans: Legs / Push / Pull / Push / Pull / Legs, Monday to Saturday, Sunday rest.
 // Days 4-6 train the same muscles as days 2-3 and 1 but with DIFFERENT exercises.
 // Ajay uses the muscle-building plan, Aishu the fat-loss and fitness plan.
@@ -268,6 +271,8 @@ function withOneOff(plan) {
   });
 }
 const MUSCLE_ONEOFF = withOneOff(PLANS.muscle);
+// Aishu has her own plan (see aishu.js).
+const AISHU_PLAN = makeAishuPlan({ GUIDE, DEMO, TARGETS });
 
 export function planFor(profile) {
   const g = profile && profile.goal;
@@ -278,6 +283,7 @@ export function planFor(profile) {
 const FIXED_PLAN = { ajay: "muscle", aishu: "fit" };
 export function planForUser(user, profile) {
   const u = String(user || "").toLowerCase();
+  if (u === "aishu") return AISHU_PLAN;
   const key = FIXED_PLAN[u];
   const plan = key ? PLANS[key] : planFor(profile);
   return plan === PLANS.muscle && ONE_OFF.users.includes(u) ? MUSCLE_ONEOFF : plan;
@@ -288,7 +294,7 @@ export function dayForDate(dateStr, plan) {
   if (plan && plan.oneoff && plan.oneoff.date === dateStr) return plan.oneoff.key;
   const [y, m, d] = String(dateStr).split("-").map(Number);
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return WEEK[wd];
+  return ((plan && plan.week) || WEEK)[wd];
 }
 
 // Next day in the rotation. Old "A"/"B" entries (or nothing) start at Day 1.

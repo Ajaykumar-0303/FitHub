@@ -38,7 +38,7 @@
   $("#profileBtn").addEventListener("click", () => go("profile"));
 
   // ---------- login ----------
-  function setUser(u) { cache.user = u; $("#whoami").textContent = u ? "Hi, " + u.charAt(0).toUpperCase() + u.slice(1) : ""; $("#avatar").textContent = u ? u.charAt(0).toUpperCase() : "A"; renderStrip(); }
+  function setUser(u) { cache.user = u; cache.diet = undefined; $("#whoami").textContent = u ? "Hi, " + u.charAt(0).toUpperCase() + u.slice(1) : ""; $("#avatar").textContent = u ? u.charAt(0).toUpperCase() : "A"; renderStrip(); }
   function showLogin() { $("#login").hidden = false; $("#main").hidden = true; }
   function showMain() { $("#login").hidden = true; $("#main").hidden = false; const h = (location.hash || "").slice(1); go(TITLES[h] ? h : "today"); }
   $("#loginForm").addEventListener("submit", async (e) => {
@@ -57,7 +57,7 @@
   }
 
   // ---------- calories burned (estimate: MET x body weight x time) ----------
-  const CARDIO_MET = { "Incline treadmill walk": 6.5, "Cycling": 7, "Cross-trainer": 5.5 };
+  const CARDIO_MET = { "Incline treadmill walk": 6.5, "Cycling": 7, "Cross-trainer": 5.5, "Flat easy walk": 3.5, "Backward treadmill walk": 4, "Farmer's carry": 5 };
   const bodyKg = () => cache.bw || 70;
   const restMin = (r) => { const m = String(r || "").match(/([\d.]+)(?:-([\d.]+))?\s*(min|s)\b/); if (!m) return 1; const v = (+m[1] + (m[2] ? +m[2] : +m[1])) / 2; return m[3] === "s" ? v / 60 : v; };
   const firstNum = (t) => { const m = String(t || "").match(/([\d.]+)(?:-([\d.]+))?/); return m ? (+m[1] + (m[2] ? +m[2] : +m[1])) / 2 : 0; };
@@ -210,7 +210,7 @@
     cache.today = d; const box = $("#activeList"); clear(box); const P = cache.plan.plan, today = istToday(), monday = weekStart();
     $("#activeTitle").textContent = weekLabel() + "'s workouts";
     for (let i = 0; i < 6; i++) {
-      const ds = new Date(monday + i * 86400000).toISOString().slice(0, 10), key = P.week[i + 1], mains = P.days[key].filter((x) => !x.optional && !x.finisher && !x.alt);
+      const ds = new Date(monday + i * 86400000).toISOString().slice(0, 10), key = P.week[i + 1]; let mains = P.days[key].filter((x) => !x.optional && !x.finisher && !x.alt); if (!mains.length) mains = P.days[key].filter((x) => !x.alt);
       const w = (cache.hist || []).find((x) => x.date === ds && x.day === key);
       const logged = w ? mains.filter((x) => { const names = P.days[key].filter((y) => y.slot === x.slot).map((y) => y.exercise); return w.sets.some((s) => names.includes(s.exercise)); }).length : 0, pct = Math.round((logged / mains.length) * 100);
       const row = el("button", "arow k-" + P.kind[key]); row.type = "button";
@@ -294,8 +294,8 @@
   $("#quickMeal").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#quickMealBtn").click(); });
 
   // ---------- WORKOUT ----------
-  const KCOL = { push: "#e11d48", pull: "#2563eb", legs: "#d97706" };
-  const KNAME = { push: "Push", pull: "Pull", legs: "Legs" };
+  const KCOL = { push: "#e11d48", pull: "#2563eb", legs: "#d97706", lower: "#d97706", upper: "#e11d48", cardio: "#0d9488" };
+  const KNAME = { push: "Push", pull: "Pull", legs: "Legs", lower: "Lower", upper: "Upper", cardio: "Cardio" };
   const yt = (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
   const wdOf = (P, k) => (k === "oneoff" && P.oneoff ? P.oneoff.weekday : P.weekdays[P.week.indexOf(k)]);
   const todayKey = () => (cache.plan.restToday ? null : cache.plan.next);
@@ -322,6 +322,19 @@
     r.onclick = renderRest;
     box.appendChild(r);
   }
+  // list of warm-up or cool-down moves, with a small start/end photo where one exists
+  function stretchCard(title, items, note, open) {
+    const st = el("details", "card stretch"); st.appendChild(el("summary", null, "🧘 " + title));
+    const ul = el("ol", "mvlist");
+    items.forEach((m) => {
+      const li = el("li", "mv");
+      if (m.demo) { const dm = el("span", "mvpic"); [0, 1].forEach((n) => { const im = el("img"); im.src = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/" + m.demo + "/" + n + ".jpg"; im.alt = m.name; im.loading = "lazy"; im.onerror = () => { if (!n) dm.remove(); else im.remove(); }; dm.appendChild(im); }); li.appendChild(dm); }
+      const tx = el("span", "mvtx"); tx.appendChild(el("b", null, m.name)); tx.appendChild(el("span", "muted small", m.how)); li.appendChild(tx);
+      ul.appendChild(li);
+    });
+    st.appendChild(ul); if (note) st.appendChild(el("p", "muted small", note));
+    return st;
+  }
   const tipsKey = (day) => `fh_tips_${cache.user || ""}_${istToday()}_${day}`;
   function showTips(day) {
     cache.tipsDay = day; $("#tipsCard").hidden = !day;
@@ -346,13 +359,14 @@
     $("#heroFocus").textContent = "Recovery is when your muscles grow. Sleep well, eat enough protein and take a light walk. Monday is " + P.labels[P.week[1]].split(" · ")[1] + " day.";
     clear($("#heroChips")); clear($("#heroMap"));
     clear($("#exList"));
+    if (P.rest) { $("#heroFocus").textContent = P.rest.text + " Monday is " + P.labels[P.week[1]].split(" · ")[1] + "."; const b = $("#exList"); const c = el("div", "card"); c.appendChild(el("h3", null, "🚶 Optional walk")); c.appendChild(el("p", "muted small", P.rest.walk)); b.appendChild(c); b.appendChild(stretchCard("Gentle mobility", P.rest.mobility, "Mild pull, never pain. Breathe slowly and do not bounce.", true)); }
     $("#saveCard").hidden = true; showTips(null); $("#loggedCard").hidden = true;
   }
   // What to type in the kg box for each kind of exercise.
   function weightHint(ex) {
     const n = ex.exercise;
     if (ex.finisher) return "";
-    if (/^(Plank|Dead bug|Hanging knee raise|Incline push-up|Glute bridge)$/.test(n)) return "Bodyweight exercise: leave kg empty (add a number only if you hold extra weight).";
+    if (/^(Plank|Dead bug|Hanging knee raise|Incline push-up|Glute bridge|Side plank|Reverse crunch|Standing side leg raise|Decline bench crunch)$/.test(n)) return "Bodyweight exercise: leave kg empty (add a number only if you hold extra weight).";
     if (n === "Assisted pull-up") return "kg = the assistance on the stack. Less assistance = harder.";
     if (n === "One-arm dumbbell row") return "kg = the dumbbell in your working hand.";
     if (/^(Goblet squat|Overhead dumbbell triceps extension)$/.test(n)) return "kg = the one dumbbell you hold with both hands.";
@@ -377,17 +391,22 @@
     $("#dayHero").className = "hero k-" + kind;
     { const dd = $("#woDate").value || istToday(); $("#heroDay").textContent = wdOf(P, day) + " " + niceDate(dd) + " · " + P.labels[day].split(" · ")[0] + (dd === istToday() ? " · today" : ""); }
     $("#heroTitle").textContent = KNAME[kind] + " day";
-    $("#heroFocus").textContent = P.focus[day] + ` · ${exs.filter((x) => !x.finisher && !x.optional && !x.alt).length} exercises + optional + walk`;
+    $("#heroFocus").textContent = P.focus[day] + (P.key === "aishu" ? "" : ` · ${exs.filter((x) => !x.finisher && !x.optional && !x.alt).length} exercises + optional + walk`);
     const all = BodyMap.merge(exs.map((x) => x.targets));
     const hc = $("#heroChips"); clear(hc); all.p.forEach((m) => hc.appendChild(el("span", "mchip", BodyMap.NAMES[m])));
     const hm = $("#heroMap"); clear(hm); hm.appendChild(BodyMap.render(all, col, "lg"));
     showTips(day);
     const box = $("#exList"); clear(box);
-    const st = el("details", "card stretch"); st.appendChild(el("summary", null, "🧘 Warm-up stretches · head to toe (about 5 min)"));
-    const stl = el("ol"); P.stretches.forEach((s) => { const li = el("li", null, s.name + " – "); li.appendChild(el("span", null, s.how)); stl.appendChild(li); });
-    st.appendChild(stl); st.appendChild(el("p", "muted small", "Easy and controlled, no pain. Then 2 light sets of your first exercise."));
-    const sv = el("a", "video", "▶ Watch a head-to-toe stretch routine"); sv.href = yt("head to toe dynamic warm up stretches before gym"); sv.target = "_blank"; sv.rel = "noopener noreferrer"; st.appendChild(sv);
-    box.appendChild(st);
+    if (P.warmups && P.warmups[day]) {
+      const wu = P.warmups[day];
+      box.appendChild(stretchCard(wu.title, wu.items, wu.note, true));
+    } else {
+      const st = el("details", "card stretch"); st.appendChild(el("summary", null, "🧘 Warm-up stretches · head to toe (about 5 min)"));
+      const stl = el("ol"); P.stretches.forEach((s) => { const li = el("li", null, s.name + " – "); li.appendChild(el("span", null, s.how)); stl.appendChild(li); });
+      st.appendChild(stl); st.appendChild(el("p", "muted small", "Easy and controlled, no pain. Then 2 light sets of your first exercise."));
+      const sv = el("a", "video", "▶ Watch a head-to-toe stretch routine"); sv.href = yt("head to toe dynamic warm up stretches before gym"); sv.target = "_blank"; sv.rel = "noopener noreferrer"; st.appendChild(sv);
+      box.appendChild(st);
+    }
     let num = 0, wrap = null;
     exs.forEach((ex, idx) => {
       const last = cache.plan.last[ex.exercise];
@@ -450,14 +469,15 @@
       const sr = el("div", "exsaverow"); sr.appendChild(sb); sr.appendChild(sm); d.appendChild(sr);
       if (ex.choice === 0) {
         // this-or-that: two ways to train the same muscles, pick whichever machine is free
-        const other = exs.find((y) => y.slot === ex.slot && y.choice === 1);
+        const opts = exs.filter((y) => y.slot === ex.slot && y.choice != null).sort((a, b) => a.choice - b.choice);
         const w = el("div", "choicewrap"); w.dataset.slot = ex.slot; wrap = w;
         const row = el("div", "choice"); row.appendChild(el("span", "clabel", "Choose one:"));
-        [ex.exercise, other.exercise].forEach((nm, ci) => { const b = el("button", "copt", nm); b.type = "button"; b.onclick = () => selectChoice(w, ci, true); row.appendChild(b); });
+        opts.map((y) => y.exercise).forEach((nm, ci) => { const b = el("button", "copt", nm); b.type = "button"; b.onclick = () => selectChoice(w, ci, true); row.appendChild(b); });
         w.appendChild(row); w.appendChild(d); box.appendChild(w);
-      } else if (ex.choice === 1) { d.hidden = true; wrap.appendChild(d); selectChoice(wrap, +(localStorage.getItem(choiceKey(day, ex.slot)) || 0), false); }
+      } else if (ex.choice >= 1) { d.hidden = true; wrap.appendChild(d); selectChoice(wrap, +(localStorage.getItem(choiceKey(day, ex.slot)) || 0), false); }
       else box.appendChild(d);
     });
+    if (P.cooldowns && P.cooldowns[day]) box.appendChild(stretchCard(P.cooldowns[day].title, P.cooldowns[day].items, "Mild pull, never pain. Breathe slowly and do not bounce.", false));
     prefillSaved(); updateBurn();
   }
   $("#exList").addEventListener("input", updateBurn);
@@ -620,9 +640,57 @@
   // ---------- FOOD ----------
   $("#foodDate").value = istToday();
   $("#foodDate").addEventListener("change", () => loaders.food());
+  // Aishu's meal plan: every item is one tap to log (tap again to remove). Other logins have no plan.
+  async function renderDiet(date, meals) {
+    const host = $("#dietPlan"); if (!host) return;
+    let diet = cache.diet;
+    if (diet === undefined) { try { diet = (await api("/api/diet")).diet; } catch (_) { diet = null; } cache.diet = diet; }
+    clear(host); if (!diet) { host.hidden = true; return; }
+    host.hidden = false;
+    const [y, m, dd] = date.split("-").map(Number), wd = new Date(y, m - 1, dd).getDay();
+    const kind = diet.chicken.weekdays.includes(wd) ? diet.chicken : diet.veg;
+    const card = el("div", "card dietcard");
+    const head = el("div", "row between"); head.appendChild(el("h2", null, "🍽 My meal plan")); head.appendChild(el("span", "muted small", kind.label + " · " + kind.names)); card.appendChild(head);
+    card.appendChild(el("p", "muted small", diet.targets + ". " + kind.label + ": about " + kind.total + ". " + diet.note));
+    const find = (mt, it) => meals.find((x) => x.name === it.name && (x.meal || "") === mt.type && x.source === "plan");
+    const addMeal = (mt) => {
+      const blk = el("div", "dmeal"); const hh = el("div", "dmh");
+      const k = mt.items.reduce((a, i) => a + i.kcal, 0), p = mt.items.reduce((a, i) => a + i.protein, 0);
+      const lab = el("div"); lab.appendChild(el("b", null, mt.time + " · " + mt.label)); lab.appendChild(el("span", "muted small", " · " + Math.round(k) + " kcal · " + Math.round(p) + " g protein")); hh.appendChild(lab);
+      const unlogged = mt.items.filter((i) => !find(mt, i));
+      if (mt.items.length > 1 && unlogged.length) { const all = el("button", "secondary dmall", "Log all"); all.onclick = async () => { all.disabled = true; await api("/api/meals", { method: "POST", body: { date, meal: mt.type, source: "plan", items: unlogged } }); loaders.food(); }; hh.appendChild(all); }
+      blk.appendChild(hh);
+      mt.items.forEach((it) => {
+        const done = find(mt, it); const b = el("button", "ditem" + (done ? " done" : "")); b.type = "button";
+        const l = el("span"); l.appendChild(document.createTextNode(it.name)); l.appendChild(el("small", null, Math.round(it.kcal) + " kcal · P " + fmt(it.protein, 1) + " g"));
+        b.appendChild(l); b.appendChild(el("span", "tick", done ? "✓ saved" : "Tap"));
+        b.onclick = async () => {
+          b.disabled = true;
+          try {
+            if (done) await api("/api/meals/" + done.id, { method: "DELETE" });
+            else await api("/api/meals", { method: "POST", body: { date, meal: mt.type, source: "plan", items: [it] } });
+          } catch (e) { alert(e.message); }
+          loaders.food();
+        };
+        blk.appendChild(b);
+      });
+      card.appendChild(blk);
+    };
+    const sec = (t) => card.appendChild(el("h3", null, t));
+    sec("Every day"); diet.every.forEach(addMeal);
+    sec(kind.label + " (" + kind.names + ")"); kind.meals.forEach(addMeal);
+    const other = kind === diet.chicken ? diet.veg : diet.chicken;
+    const od = el("details"); od.appendChild(el("summary", null, "Swaps, raw weights and water")); 
+    const tbl = (title, rows) => { od.appendChild(el("h3", null, title)); rows.forEach((r) => od.appendChild(el("p", "small", r.join("  →  ")))); };
+    tbl("Swaps (replace the item on the left with one option)", diet.swaps); tbl("Raw to cooked", diet.rawToCooked); tbl("Water", diet.water);
+    od.appendChild(el("p", "muted small", "The other day type is " + other.label + " (" + other.names + "): " + other.total + "."));
+    card.appendChild(od); card.appendChild(el("p", "muted small", diet.footer));
+    host.appendChild(card);
+  }
   loaders.food = async function () {
     const date = $("#foodDate").value || istToday();
     const [d, f, t] = await Promise.all([api("/api/meals?date=" + date), api("/api/foods"), api("/api/profile")]);
+    renderDiet(date, d.meals);
     const box = $("#mealList"); clear(box);
     if (!d.meals.length) box.appendChild(el("p", "muted small", "Nothing logged for this day."));
     d.meals.forEach((m) => {
