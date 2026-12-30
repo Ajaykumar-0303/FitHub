@@ -220,6 +220,29 @@
       row.appendChild(l); row.onclick = () => { if (ds > today) return; cache.pendingDate = ds; go("workout"); }; box.appendChild(row);
     }
   }
+  // Aishu: today's whole workout on the Today screen (other logins keep the short card)
+  function renderTodayPlan(d, P) {
+    const host = $("#todayPlan"); if (!host) return; clear(host);
+    if (P.key !== "aishu") { host.hidden = true; return; }
+    host.hidden = false;
+    const k = d.next, c = el("div", "card");
+    const hd = el("div", "row between"); hd.appendChild(el("h2", null, d.restToday ? "😴 Rest day" : "💪 Today's workout")); hd.appendChild(el("span", "muted small", P.labels[k].split(" · ")[1])); c.appendChild(hd);
+    if (d.restToday) { c.appendChild(el("p", "small", P.rest.text)); c.appendChild(el("p", "muted small", "Optional: " + P.rest.walk + ". Next up: " + P.labels[k].split(" · ")[1] + ".")); host.appendChild(c); return; }
+    c.appendChild(el("p", "muted small", P.focus[k]));
+    c.appendChild(stretchCard(P.warmups[k].title, P.warmups[k].items, P.warmups[k].note, false));
+    const ol = el("ol", "tplist"); const seen = {};
+    P.days[k].forEach((x) => {
+      if (seen[x.slot]) return; seen[x.slot] = 1;
+      const opts = P.days[k].filter((y) => y.slot === x.slot);
+      const li = el("li"); li.appendChild(el("b", null, opts.map((y) => y.exercise).join(" / ")));
+      li.appendChild(el("span", "muted small", " " + x.sets + " × " + x.reps + (x.rest && x.rest !== "–" ? " · rest " + x.rest : "")));
+      ol.appendChild(li);
+    });
+    c.appendChild(ol);
+    c.appendChild(stretchCard(P.cooldowns[k].title, P.cooldowns[k].items, "", false));
+    const b = el("button", null, "Open workout and log sets →"); b.dataset.go = "workout"; c.appendChild(b);
+    host.appendChild(c);
+  }
   loaders.today = async function () {
     const d = await api("/api/today");
     $("#setupHint").hidden = !!d.targets;
@@ -240,6 +263,8 @@
     $("#nextDay").textContent = d.restToday ? `Rest day today · ${wdName}: ${P.labels[d.next].split(" · ")[1]}` : `${wdName} · ${P.labels[d.next]}`;
     $("#nextList").textContent = (d.todayFood.workout ? "✓ Done today – great job! " : "") + (d.restToday ? "Next up: " : "") + P.days[d.next].filter((x) => !x.finisher).map((x) => x.exercise).join(" · ");
     const nm = $("#nextMap"); clear(nm); nm.appendChild(BodyMap.render(BodyMap.merge(P.days[d.next].map((x) => x.targets)), KCOL[kind], "md"));
+    renderTodayPlan(d, P);
+    renderDiet(d.today || istToday(), d.meals || [], "#todayDiet", loaders.today);
     const hh = await api("/api/workouts").catch(() => null); if (hh) cache.hist = hh.workouts;
     renderSummary(d, t); renderActive(d);
     const w = d.weights[0];
@@ -641,8 +666,9 @@
   $("#foodDate").value = istToday();
   $("#foodDate").addEventListener("change", () => loaders.food());
   // Aishu's meal plan: every item is one tap to log (tap again to remove). Other logins have no plan.
-  async function renderDiet(date, meals) {
-    const host = $("#dietPlan"); if (!host) return;
+  async function renderDiet(date, meals, hostSel, reload) {
+    hostSel = hostSel || "#dietPlan"; reload = reload || loaders.food;
+    const host = $(hostSel); if (!host) return;
     let diet = cache.diet;
     if (diet === undefined) { try { diet = (await api("/api/diet")).diet; } catch (_) { diet = null; } cache.diet = diet; }
     clear(host); if (!diet) { host.hidden = true; return; }
@@ -658,19 +684,19 @@
       const k = mt.items.reduce((a, i) => a + i.kcal, 0), p = mt.items.reduce((a, i) => a + i.protein, 0);
       const lab = el("div"); lab.appendChild(el("b", null, mt.time + " · " + mt.label)); lab.appendChild(el("span", "muted small", " · " + Math.round(k) + " kcal · " + Math.round(p) + " g protein")); hh.appendChild(lab);
       const unlogged = mt.items.filter((i) => !find(mt, i));
-      if (mt.items.length > 1 && unlogged.length) { const all = el("button", "secondary dmall", "Log all"); all.onclick = async () => { all.disabled = true; await api("/api/meals", { method: "POST", body: { date, meal: mt.type, source: "plan", items: unlogged } }); loaders.food(); }; hh.appendChild(all); }
+      if (mt.items.length > 1 && unlogged.length) { const all = el("button", "secondary dmall", "Log all"); all.onclick = async () => { all.disabled = true; await api("/api/meals", { method: "POST", body: { date, meal: mt.type, source: "plan", items: unlogged } }); reload(); }; hh.appendChild(all); }
       blk.appendChild(hh);
       mt.items.forEach((it) => {
         const done = find(mt, it); const b = el("button", "ditem" + (done ? " done" : "")); b.type = "button";
         const l = el("span"); l.appendChild(document.createTextNode(it.name)); l.appendChild(el("small", null, Math.round(it.kcal) + " kcal · P " + fmt(it.protein, 1) + " g"));
-        b.appendChild(l); b.appendChild(el("span", "tick", done ? "✓ saved" : "Tap"));
+        b.appendChild(l); if (done) b.appendChild(el("span", "tick", "✓ saved"));
         b.onclick = async () => {
           b.disabled = true;
           try {
             if (done) await api("/api/meals/" + done.id, { method: "DELETE" });
             else await api("/api/meals", { method: "POST", body: { date, meal: mt.type, source: "plan", items: [it] } });
           } catch (e) { alert(e.message); }
-          loaders.food();
+          reload();
         };
         blk.appendChild(b);
       });

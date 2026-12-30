@@ -489,10 +489,12 @@ body.demo-b .mvpic img + img { opacity: 1; }
 .dmeal:first-of-type { border-top: 0; }
 .dmh { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 13px; }
 .dmh b { font-size: 14px; }
-.ditem { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; margin: 4px 0 0; padding: 10px 12px; border-radius: 12px; background: #f8f8fc; color: var(--text); box-shadow: none; text-align: left; font-size: 14px; }
-.ditem small { color: var(--muted); display: block; }
+.ditem { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; margin: 4px 0 0; padding: 10px 12px; border-radius: 12px; background: #f3f1ff !important; color: #171a2c !important; box-shadow: none; text-align: left; font-size: 14px; }
+.ditem small { color: #6b7090; display: block; }
 .ditem .tick { flex: 0 0 auto; font-weight: 700; color: var(--brand); }
-.ditem.done { background: #e8f8f0; }
+.ditem.done { background: #e1f6ec !important; }
 .ditem.done .tick { color: var(--ok); }
 .dmall { white-space: nowrap; flex: 0 0 auto; box-shadow: none; padding: 5px 10px; font-size: 12px; }
-@media (prefers-color-scheme: dark) { .ditem { background: #1f2238; } .ditem.done { background: #12372a; } .mvpic { background: #23263f; } }
+@media (prefers-color-scheme: dark) { .mvpic { background: #23263f; } }
+
+.tplist { margin: 8px 0; padding-left: 20px; font-size: 14px; display: grid; gap: 6px; }
