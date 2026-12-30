@@ -761,7 +761,25 @@
     const txt = (x, y, s, a) => { const t = mk("text", { x, y, "font-size": 10, fill: "currentColor", "text-anchor": a || "start" }); t.textContent = s; };
     txt(2, Y(mx - pad) + 4, fmt(mx - pad, 1)); txt(2, Y(mn + pad) + 4, fmt(mn + pad, 1));
     txt(P, H - 4, niceDate(pts[0].x)); txt(W - 6, H - 4, niceDate(pts[pts.length - 1].x), "end");
+    // touch and mouse: tap or drag along the chart to read any day (a hover tooltip does not work on phones)
+    const mark = mk("line", { y1: 4, y2: H - 18, stroke: "var(--brand)", "stroke-width": 1, visibility: "hidden" });
+    const dot = mk("circle", { r: 5, fill: "var(--brand)", visibility: "hidden" });
+    svg.style.touchAction = "pan-y"; svg.style.cursor = "crosshair";
     box.appendChild(svg);
+    const ro = el("p", "small readout", ""); ro.setAttribute("aria-live", "polite"); ro.style.minHeight = "2.4em"; box.appendChild(ro);
+    let timer = null;
+    const show = (k, hint) => {
+      const p = pts[k], prev = k > 0 ? pts[k - 1] : null, d = prev ? p.y - prev.y : null;
+      mark.setAttribute("x1", X(k)); mark.setAttribute("x2", X(k)); mark.setAttribute("visibility", "visible");
+      dot.setAttribute("cx", X(k)); dot.setAttribute("cy", Y(p.y)); dot.setAttribute("visibility", "visible");
+      ro.textContent = `${niceDate(p.x)}: ${fmt(p.y, 1)} ${opts.unit}` + (d === null ? "" : `, ${d >= 0 ? "+" : "−"}${fmt(Math.abs(d), 1)} vs the previous entry`) + (hint ? " · tap or drag the chart to see other days" : "");
+    };
+    const pick = (ev) => { const rc = svg.getBoundingClientRect(); if (!rc.width) return; clearTimeout(timer); const x = ((ev.clientX - rc.left) / rc.width) * W; show(Math.max(0, Math.min(pts.length - 1, Math.round(((x - P) / (W - P - 6)) * (pts.length - 1)))), false); };
+    const back = () => { clearTimeout(timer); timer = setTimeout(() => show(pts.length - 1, true), 1500); };
+    show(pts.length - 1, true);
+    svg.addEventListener("pointerdown", (ev) => { try { svg.setPointerCapture(ev.pointerId); } catch (_) {} pick(ev); });
+    svg.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse" || ev.buttons) pick(ev); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((n) => svg.addEventListener(n, back));
   }
   loaders.body = async function () {
     const d = await api("/api/body");
